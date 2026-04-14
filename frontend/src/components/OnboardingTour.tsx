@@ -12,7 +12,7 @@ export type TourStep = {
   title: string;
   description: string;
   placement?: TourPlacement;
-  targetRef: RefObject<HTMLElement>;
+  targetRef: RefObject<HTMLElement | null>;
 };
 
 type TourRect = {

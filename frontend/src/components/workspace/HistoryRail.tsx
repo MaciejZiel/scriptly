@@ -1,10 +1,10 @@
-import { RefObject } from "react";
+import * as React from "react";
 import { Link } from "react-router-dom";
 import { Trash2 } from "lucide-react";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -21,8 +21,8 @@ function formatDate(value: string) {
 }
 
 type HistoryRailProps = {
-  historyPanelRef: RefObject<HTMLDivElement>;
-  settingsButtonRef: RefObject<HTMLAnchorElement>;
+  historyPanelRef: React.RefObject<HTMLDivElement | null>;
+  settingsButtonRef: React.RefObject<HTMLAnchorElement | null>;
   items: HistoryItem[];
   loading: boolean;
   search: string;
@@ -58,9 +58,13 @@ export function HistoryRail({
             </div>
             <div className="relative mt-5 flex flex-wrap gap-2">
               <ThemeToggle />
-              <Button asChild ref={settingsButtonRef} size="sm" variant="outline">
-                <Link to="/settings">Settings</Link>
-              </Button>
+              <Link
+                className={buttonVariants({ size: "sm", variant: "outline" })}
+                ref={settingsButtonRef as React.Ref<HTMLAnchorElement>}
+                to="/settings"
+              >
+                Settings
+              </Link>
             </div>
           </div>
 
@@ -82,7 +86,7 @@ export function HistoryRail({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 px-4 py-4" ref={historyPanelRef}>
+          <div className="min-h-0 flex-1 px-4 py-4" ref={historyPanelRef as React.Ref<HTMLDivElement>}>
             <ScrollArea className="h-full pr-2">
               <div className="space-y-2">
                 {loading ? (
