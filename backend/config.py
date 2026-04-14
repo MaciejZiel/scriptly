@@ -22,6 +22,9 @@ class Settings(BaseSettings):
         alias="GOOGLE_REDIRECT_URI",
     )
     request_timeout_seconds: float = Field(default=30.0, alias="REQUEST_TIMEOUT_SECONDS")
+    media_storage_dir: str = Field(default=".scriptly/media", alias="MEDIA_STORAGE_DIR")
+    whisper_model_size: str = Field(default="small", alias="WHISPER_MODEL_SIZE")
+    whisper_compute_type: str = Field(default="int8", alias="WHISPER_COMPUTE_TYPE")
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parent / ".env",
