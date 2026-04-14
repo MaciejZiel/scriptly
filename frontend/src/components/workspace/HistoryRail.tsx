@@ -1,33 +1,14 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { FileText, Search, Trash2 } from "lucide-react";
+import { FileText, Search, Settings, Trash2 } from "lucide-react";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn, formatDuration } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { HistoryItem } from "@/types";
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-  }).format(new Date(value));
-}
-
-function sourceAbbr(sourceType: HistoryItem["source_type"]) {
-  switch (sourceType) {
-    case "audio":
-      return "MP3";
-    case "video":
-      return "MP4";
-    case "youtube":
-    default:
-      return "YT";
-  }
-}
 
 type HistoryRailProps = {
   historyPanelRef: React.RefObject<HTMLDivElement | null>;
@@ -41,6 +22,18 @@ type HistoryRailProps = {
   onDelete: (id: number) => void;
 };
 
+function sourceAbbr(sourceType: HistoryItem["source_type"]) {
+  switch (sourceType) {
+    case "audio":
+      return "MP3";
+    case "video":
+      return "MP4";
+    case "youtube":
+    default:
+      return "YT";
+  }
+}
+
 export function HistoryRail({
   historyPanelRef,
   settingsButtonRef,
@@ -53,89 +46,84 @@ export function HistoryRail({
   onDelete,
 }: HistoryRailProps) {
   return (
-    <aside className="flex h-full w-[256px] shrink-0 flex-col border-r border-border bg-card">
-      {/* App header */}
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
-        <FileText className="shrink-0 text-muted-foreground" size={14} />
-        <span className="text-sm font-semibold tracking-tight">Scriptly</span>
+    <aside className="flex h-full w-[240px] shrink-0 flex-col border-r bg-muted/30">
+      <div className="flex h-12 shrink-0 items-center gap-2.5 px-4">
+        <div className="flex h-5 w-5 items-center justify-center rounded bg-primary text-primary-foreground">
+          <FileText size={12} />
+        </div>
+        <span className="text-sm font-bold tracking-tight">Scriptly</span>
       </div>
 
-      {/* Search */}
-      <div className="shrink-0 border-b border-border p-2">
-        <div className="relative">
+      <div className="px-3 pb-2">
+        <div className="group relative">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/50"
             size={12}
           />
           <Input
-            className="h-7 pl-8 text-xs"
+            className="h-8 border-border/50 bg-background pl-8 text-xs focus-visible:ring-1 focus-visible:ring-ring"
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search library…"
+            placeholder="Search..."
             type="search"
             value={search}
           />
         </div>
-        <p className="mt-1.5 px-0.5 font-mono text-[10px] text-muted-foreground">
-          {items.length} transcript{items.length === 1 ? "" : "s"}
-        </p>
       </div>
 
-      {/* List */}
+      <div className="section-label mt-2 px-4">Library</div>
+
       <div
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
         ref={historyPanelRef as React.Ref<HTMLDivElement>}
       >
         <ScrollArea className="flex-1">
-          <div className="space-y-px p-1.5">
+          <div className="space-y-0.5 px-2 pb-4">
             {loading ? (
-              <>
-                <Skeleton className="h-12 w-full rounded" />
-                <Skeleton className="h-12 w-full rounded" />
-                <Skeleton className="h-12 w-full rounded" />
-              </>
+              <div className="space-y-1 p-2">
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+              </div>
             ) : null}
 
             {!loading && items.length === 0 ? (
-              <p className="rounded border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">
-                No transcripts yet. Paste a link or upload a file to begin.
-              </p>
+              <div className="px-3 py-4 text-[11px] italic text-muted-foreground/60">
+                No entries found.
+              </div>
             ) : null}
 
             {items.map((item) => (
               <button
                 className={cn(
-                  "group flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition-colors",
-                  selectedId === item.id ? "bg-primary/10" : "hover:bg-muted/50",
+                  "group relative flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-left transition-colors",
+                  selectedId === item.id
+                    ? "bg-secondary text-secondary-foreground shadow-sm"
+                    : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
                 )}
                 key={item.id}
                 onClick={() => onSelect(item.id)}
                 type="button"
               >
-                {/* Thumbnail */}
-                {item.thumbnail_base64 ? (
-                  <img
-                    alt=""
-                    className="h-8 w-11 shrink-0 rounded object-cover"
-                    src={`data:image/jpeg;base64,${item.thumbnail_base64}`}
-                  />
-                ) : (
-                  <div className="flex h-8 w-11 shrink-0 items-center justify-center rounded border border-border bg-muted font-mono text-[9px] font-medium text-muted-foreground">
-                    {sourceAbbr(item.source_type)}
-                  </div>
-                )}
-
-                {/* Text */}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-medium leading-4">{item.title}</p>
-                  <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
-                    {formatDuration(item.duration)} · {formatDate(item.created_at)}
-                    {item.label ? ` · ${item.label}` : ""}
-                  </p>
+                <div className="h-5 w-5 shrink-0 overflow-hidden rounded-sm bg-muted-foreground/10">
+                  {item.thumbnail_base64 ? (
+                    <img
+                      alt=""
+                      className="h-full w-full object-cover grayscale"
+                      src={`data:image/jpeg;base64,${item.thumbnail_base64}`}
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center font-mono text-[8px] font-bold">
+                      {sourceAbbr(item.source_type)}
+                    </div>
+                  )}
                 </div>
 
-                {/* Delete */}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[11px] font-medium leading-tight">{item.title}</p>
+                </div>
+
                 <Button
-                  className="h-5 w-5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+                  className="h-6 w-6 shrink-0 opacity-0 transition-all group-hover:opacity-100 hover:bg-destructive hover:text-destructive-foreground"
                   onClick={(event) => {
                     event.stopPropagation();
                     onDelete(item.id);
@@ -144,7 +132,7 @@ export function HistoryRail({
                   type="button"
                   variant="ghost"
                 >
-                  <Trash2 size={11} />
+                  <Trash2 size={10} />
                 </Button>
               </button>
             ))}
@@ -152,16 +140,23 @@ export function HistoryRail({
         </ScrollArea>
       </div>
 
-      {/* Footer */}
-      <div className="flex shrink-0 items-center gap-1.5 border-t border-border p-2">
-        <ThemeToggle />
+      <div className="mt-auto space-y-1 border-t border-border/40 p-2">
         <Link
-          className={cn(buttonVariants({ size: "sm", variant: "ghost" }), "flex-1 justify-start text-xs")}
+          className={cn(
+            buttonVariants({ size: "sm", variant: "ghost" }),
+            "h-8 w-full justify-start px-2 text-[11px] font-medium hover:bg-secondary/50",
+          )}
           ref={settingsButtonRef as React.Ref<HTMLAnchorElement>}
           to="/settings"
         >
-          Settings
+          <div className="flex items-center gap-2">
+            <Settings size={14} className="opacity-50" />
+            Settings
+          </div>
         </Link>
+        <div className="px-2 pb-1">
+          <ThemeToggle />
+        </div>
       </div>
     </aside>
   );

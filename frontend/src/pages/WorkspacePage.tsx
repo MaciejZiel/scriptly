@@ -13,6 +13,8 @@ import { useHistory } from "@/hooks/useHistory";
 import { useQueue } from "@/hooks/useQueue";
 import { useSettings } from "@/hooks/useSettings";
 import { useTranscript } from "@/hooks/useTranscript";
+import type { ExportKind } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 function downloadBlob(blob: Blob, filename: string) {
   const objectUrl = window.URL.createObjectURL(blob);
@@ -138,7 +140,7 @@ export function WorkspacePage() {
     }
   }
 
-  async function handleExport(kind: "txt" | "pdf" | "docx" | "notion" | "gdocs") {
+  async function handleExport(kind: ExportKind) {
     const result = await transcript.runExport(kind);
     if (!result || !selectedItem) return;
 
@@ -156,7 +158,7 @@ export function WorkspacePage() {
     <TooltipProvider delayDuration={120}>
       <OnboardingTour onComplete={completeTour} open={tourOpen} steps={tourSteps} />
 
-      <div className="flex h-screen overflow-hidden">
+      <div className="flex h-screen overflow-hidden bg-background">
         <HistoryRail
           historyPanelRef={historyPanelRef}
           items={history.items}
@@ -170,76 +172,98 @@ export function WorkspacePage() {
         />
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {/* Title bar */}
-          <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-card/60 px-4">
-            <span className="min-w-0 flex-1 truncate text-sm font-medium">
-              {selectedItem ? selectedItem.title : "Transcript workspace"}
-            </span>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Badge variant="outline">{history.items.length} saved</Badge>
-              {activeQueueCount > 0 ? <Badge variant="secondary">{activeQueueCount} processing</Badge> : null}
-              {selectedItem ? <Badge variant="outline">{sourceLabel(selectedItem.source_type)}</Badge> : null}
+          {/* Header */}
+          <header className="flex h-12 shrink-0 items-center justify-between border-b bg-card/20 px-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <h1 className="truncate text-xs font-bold tracking-tight text-foreground/90 uppercase">
+                {selectedItem ? selectedItem.title : "Workspace"}
+              </h1>
+              {selectedItem && (
+                <div className="h-4 w-[1px] bg-border/50" />
+              )}
+              {selectedItem && (
+                <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest">
+                  {sourceLabel(selectedItem.source_type)}
+                </span>
+              )}
+            </div>
+            
+            <div className="flex shrink-0 items-center gap-4">
+              <div className="flex items-center gap-2">
+                <div className={cn("h-1.5 w-1.5 rounded-full", history.items.length > 0 ? "bg-emerald-500" : "bg-muted")} />
+                <span className="text-[10px] font-bold text-muted-foreground/60">
+                  {history.items.length} ARCHIVED
+                </span>
+              </div>
+              {activeQueueCount > 0 && (
+                <Badge className="h-5 bg-primary/10 text-primary border-primary/20 text-[9px] font-bold rounded-sm">
+                  {activeQueueCount} PROCESSING
+                </Badge>
+              )}
             </div>
           </header>
 
-          {/* Input section */}
-          <div className="shrink-0">
-            {combinedError ? (
-              <div className="border-b border-border px-3 py-2">
-                <ErrorDisplay error={combinedError} />
+          {/* Content Area */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/10">
+            {/* Input section (Structured Panel) */}
+            <div className="shrink-0 border-b bg-background">
+              {combinedError && (
+                <div className="bg-destructive/5 border-b border-destructive/10 px-4 py-1.5">
+                  <ErrorDisplay error={combinedError} />
+                </div>
+              )}
+              <div ref={fetchPanelRef}>
+                <ComposerCard
+                  onAddField={() => setUrlInputs((cur) => [...cur, ""])}
+                  onChangeUrl={(index, value) =>
+                    setUrlInputs((cur) => cur.map((u, i) => (i === index ? value : u)))
+                  }
+                  onFilesSelected={(files) => {
+                    if (!files) return;
+                    setSelectedFiles((cur) => [...cur, ...Array.from(files)]);
+                  }}
+                  onRemoveFile={(signature) =>
+                    setSelectedFiles((cur) => cur.filter((f) => fileSignature(f) !== signature))
+                  }
+                  onSubmit={handleFetch}
+                  selectedFiles={selectedFiles}
+                  urlInputs={urlInputs}
+                />
               </div>
-            ) : null}
-            <div ref={fetchPanelRef}>
-              <ComposerCard
-                onAddField={() => setUrlInputs((cur) => [...cur, ""])}
-                onChangeUrl={(index, value) =>
-                  setUrlInputs((cur) => cur.map((u, i) => (i === index ? value : u)))
-                }
-                onFilesSelected={(files) => {
-                  if (!files) return;
-                  setSelectedFiles((cur) => [...cur, ...Array.from(files)]);
-                }}
-                onRemoveFile={(signature) =>
-                  setSelectedFiles((cur) => cur.filter((f) => fileSignature(f) !== signature))
-                }
-                onSubmit={handleFetch}
-                selectedFiles={selectedFiles}
-                urlInputs={urlInputs}
-              />
+              <QueueRibbon items={queue.items} />
             </div>
-            <QueueRibbon items={queue.items} />
-          </div>
 
-          {/* Workspace */}
-          <div className="min-h-0 flex-1 overflow-hidden" ref={workspacePanelRef}>
-            {selectedItem ? (
-              <TranscriptCanvas
-                includeTimestamps={transcript.includeTimestamps}
-                labelDraft={labelDraft}
-                notesDraft={notesDraft}
-                onCopy={async () => navigator.clipboard.writeText(selectedItem.transcript_text)}
-                onExport={handleExport}
-                onIncludeTimestampsChange={transcript.setIncludeTimestamps}
-                onLabelChange={setLabelDraft}
-                onNotesChange={setNotesDraft}
-                onSaveLabel={() => void history.patchHistoryItem(selectedItem.id, { label: labelDraft })}
-                onSaveNotes={() => void history.patchHistoryItem(selectedItem.id, { notes: notesDraft })}
-                onSummarize={() =>
-                  void transcript.summarize().then((summary) => summary && history.setSelectedItem({ ...selectedItem, summary }))
-                }
-                onTranscriptSearchChange={setTranscriptSearch}
-                onTranslate={(direction) => void transcript.translate(direction)}
-                summary={transcript.summary}
-                summaryEnabled={summaryEnabled}
-                summarizing={transcript.summarizing}
-                transcriptItem={selectedItem}
-                transcriptSearch={transcriptSearch}
-                translatedText={transcript.translatedText}
-                translating={transcript.translating}
-              />
-            ) : (
-              <EmptyWorkspace items={history.items} onSelect={(id) => void history.selectHistoryItem(id)} />
-            )}
+            {/* Workspace (Grounded Panel) */}
+            <div className="min-h-0 flex-1 overflow-hidden" ref={workspacePanelRef}>
+              {selectedItem ? (
+                <TranscriptCanvas
+                  includeTimestamps={transcript.includeTimestamps}
+                  labelDraft={labelDraft}
+                  notesDraft={notesDraft}
+                  onCopy={async () => navigator.clipboard.writeText(selectedItem.transcript_text)}
+                  onExport={handleExport}
+                  onIncludeTimestampsChange={transcript.setIncludeTimestamps}
+                  onLabelChange={setLabelDraft}
+                  onNotesChange={setNotesDraft}
+                  onSaveLabel={() => void history.patchHistoryItem(selectedItem.id, { label: labelDraft })}
+                  onSaveNotes={() => void history.patchHistoryItem(selectedItem.id, { notes: notesDraft })}
+                  onSummarize={() =>
+                    void transcript.summarize().then((summary) => summary && history.setSelectedItem({ ...selectedItem, summary }))
+                  }
+                  onTranscriptSearchChange={setTranscriptSearch}
+                  onTranslate={(direction) => void transcript.translate(direction)}
+                  summary={transcript.summary}
+                  summaryEnabled={summaryEnabled}
+                  summarizing={transcript.summarizing}
+                  transcriptItem={selectedItem}
+                  transcriptSearch={transcriptSearch}
+                  translatedText={transcript.translatedText}
+                  translating={transcript.translating}
+                />
+              ) : (
+                <EmptyWorkspace items={history.items} onSelect={(id) => void history.selectHistoryItem(id)} />
+              )}
+            </div>
           </div>
         </main>
       </div>

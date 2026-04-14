@@ -7,6 +7,8 @@ import type {
   TranscriptRecord,
 } from "@/types";
 
+export type ExportKind = "txt" | "pdf" | "docx" | "gdocs";
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000",
   timeout: 60000,
@@ -74,8 +76,8 @@ export async function patchSetting(key: keyof SettingsMap, value: string) {
   return response.data.settings;
 }
 
-export async function exportTranscript(kind: "txt" | "pdf" | "docx" | "notion" | "gdocs", id: number, includeTimestamps = true) {
-  if (kind === "notion" || kind === "gdocs") {
+export async function exportTranscript(kind: ExportKind, id: number, includeTimestamps = true) {
+  if (kind === "gdocs") {
     const response = await api.post(`/export/${kind}`, { id, include_timestamps: includeTimestamps });
     return response.data;
   }

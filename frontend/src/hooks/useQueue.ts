@@ -34,29 +34,32 @@ export function useQueue() {
 
     setItems((currentItems) => [...freshItems, ...currentItems]);
     setActive(true);
+    setItems((currentItems) =>
+      currentItems.map((currentItem) =>
+        freshItems.some((item) => item.id === currentItem.id)
+          ? { ...currentItem, status: "fetching", error: null }
+          : currentItem,
+      ),
+    );
 
     const results: TranscriptBatchSuccess[] = [];
+    try {
+      const response = await fetchTranscriptBatch(cleanUrls);
+      for (const [index, item] of freshItems.entries()) {
+        const batchItem = response[index];
+        if (!batchItem) {
+          continue;
+        }
 
-    for (const item of freshItems) {
-      setItems((currentItems) =>
-        currentItems.map((currentItem) =>
-          currentItem.id === item.id ? { ...currentItem, status: "fetching", error: null } : currentItem,
-        ),
-      );
-
-      try {
-        const response = await fetchTranscriptBatch([item.label]);
-        const firstResult = response[0];
-
-        if (firstResult.status === "success") {
-          results.push(firstResult);
+        if (batchItem.status === "success") {
+          results.push(batchItem);
           setItems((currentItems) =>
             currentItems.map((currentItem) =>
-              currentItem.id === item.id ? { ...currentItem, status: "done", result: firstResult } : currentItem,
+              currentItem.id === item.id ? { ...currentItem, status: "done", result: batchItem } : currentItem,
             ),
           );
         } else {
-          const batchError = firstResult as TranscriptBatchError;
+          const batchError = batchItem as TranscriptBatchError;
           setItems((currentItems) =>
             currentItems.map((currentItem) =>
               currentItem.id === item.id
@@ -73,14 +76,16 @@ export function useQueue() {
             ),
           );
         }
-      } catch (nextError) {
-        const normalizedError = normalizeApiError(nextError);
-        setItems((currentItems) =>
-          currentItems.map((currentItem) =>
-            currentItem.id === item.id ? { ...currentItem, status: "error", error: normalizedError } : currentItem,
-          ),
-        );
       }
+    } catch (nextError) {
+      const normalizedError = normalizeApiError(nextError);
+      setItems((currentItems) =>
+        currentItems.map((currentItem) =>
+          freshItems.some((item) => item.id === currentItem.id)
+            ? { ...currentItem, status: "error", error: normalizedError }
+            : currentItem,
+        ),
+      );
     }
 
     setActive(false);
@@ -103,30 +108,32 @@ export function useQueue() {
 
     setItems((currentItems) => [...freshItems, ...currentItems]);
     setActive(true);
+    setItems((currentItems) =>
+      currentItems.map((currentItem) =>
+        freshItems.some((item) => item.id === currentItem.id)
+          ? { ...currentItem, status: "fetching", error: null }
+          : currentItem,
+      ),
+    );
 
     const results: TranscriptBatchSuccess[] = [];
+    try {
+      const response = await uploadTranscriptFiles(files);
+      for (const [index, item] of freshItems.entries()) {
+        const batchItem = response[index];
+        if (!batchItem) {
+          continue;
+        }
 
-    for (const [index, item] of freshItems.entries()) {
-      const file = files[index];
-      setItems((currentItems) =>
-        currentItems.map((currentItem) =>
-          currentItem.id === item.id ? { ...currentItem, status: "fetching", error: null } : currentItem,
-        ),
-      );
-
-      try {
-        const response = await uploadTranscriptFiles([file]);
-        const firstResult = response[0];
-
-        if (firstResult.status === "success") {
-          results.push(firstResult);
+        if (batchItem.status === "success") {
+          results.push(batchItem);
           setItems((currentItems) =>
             currentItems.map((currentItem) =>
-              currentItem.id === item.id ? { ...currentItem, status: "done", result: firstResult } : currentItem,
+              currentItem.id === item.id ? { ...currentItem, status: "done", result: batchItem } : currentItem,
             ),
           );
         } else {
-          const batchError = firstResult as TranscriptBatchError;
+          const batchError = batchItem as TranscriptBatchError;
           setItems((currentItems) =>
             currentItems.map((currentItem) =>
               currentItem.id === item.id
@@ -143,14 +150,16 @@ export function useQueue() {
             ),
           );
         }
-      } catch (nextError) {
-        const normalizedError = normalizeApiError(nextError);
-        setItems((currentItems) =>
-          currentItems.map((currentItem) =>
-            currentItem.id === item.id ? { ...currentItem, status: "error", error: normalizedError } : currentItem,
-          ),
-        );
       }
+    } catch (nextError) {
+      const normalizedError = normalizeApiError(nextError);
+      setItems((currentItems) =>
+        currentItems.map((currentItem) =>
+          freshItems.some((item) => item.id === currentItem.id)
+            ? { ...currentItem, status: "error", error: normalizedError }
+            : currentItem,
+        ),
+      );
     }
 
     setActive(false);

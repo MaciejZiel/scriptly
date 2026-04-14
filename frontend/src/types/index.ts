@@ -70,7 +70,6 @@ export type TranscriptBatchItem = TranscriptBatchSuccess | TranscriptBatchError;
 export type SettingsMap = {
   google_refresh_token: string;
   huggingface_api_key: string;
-  notion_api_key: string;
   onboarding_shown: string;
 };
 

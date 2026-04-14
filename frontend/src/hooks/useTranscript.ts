@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { exportTranscript, summarizeTranscript, translateTranscript } from "@/lib/api";
+import { exportTranscript, type ExportKind, summarizeTranscript, translateTranscript } from "@/lib/api";
 import { normalizeApiError } from "@/lib/utils";
 import type { ApiError, TranscriptRecord } from "@/types";
 
@@ -55,7 +55,7 @@ export function useTranscript(transcript: TranscriptRecord | null) {
     }
   }, [transcript]);
 
-  const runExport = useCallback(async (kind: "txt" | "pdf" | "docx" | "notion" | "gdocs") => {
+  const runExport = useCallback(async (kind: ExportKind) => {
     if (!transcript) {
       return null;
     }

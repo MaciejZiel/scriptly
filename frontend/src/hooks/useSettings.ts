@@ -7,7 +7,6 @@ import type { ApiError, SettingsMap } from "@/types";
 const DEFAULT_SETTINGS: SettingsMap = {
   google_refresh_token: "",
   huggingface_api_key: "",
-  notion_api_key: "",
   onboarding_shown: "false",
 };
 
