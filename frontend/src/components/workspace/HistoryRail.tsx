@@ -13,6 +13,7 @@ import type { HistoryItem } from "@/types";
 type HistoryRailProps = {
   guideButtonRef: React.RefObject<HTMLButtonElement>;
   historyPanelRef: React.RefObject<HTMLDivElement | null>;
+  historyListRef: React.RefObject<HTMLDivElement | null>;
   settingsButtonRef: React.RefObject<HTMLAnchorElement | null>;
   items: HistoryItem[];
   loading: boolean;
@@ -39,6 +40,7 @@ function sourceAbbr(sourceType: HistoryItem["source_type"]) {
 export function HistoryRail({
   guideButtonRef,
   historyPanelRef,
+  historyListRef,
   settingsButtonRef,
   items,
   loading,
@@ -81,7 +83,7 @@ export function HistoryRail({
         ref={historyPanelRef as React.Ref<HTMLDivElement>}
       >
         <ScrollArea className="flex-1">
-          <div className="space-y-0.5 px-2 pb-4">
+          <div className="space-y-0.5 px-2 pb-4" ref={historyListRef as React.Ref<HTMLDivElement>}>
             {loading ? (
               <div className="space-y-1 p-2">
                 <Skeleton className="h-8 w-full" />

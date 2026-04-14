@@ -60,6 +60,7 @@ export function WorkspacePage() {
   const guideButtonRef = useRef<HTMLButtonElement>(null);
   const settingsButtonRef = useRef<HTMLAnchorElement>(null);
   const historyPanelRef = useRef<HTMLDivElement>(null);
+  const historyListRef = useRef<HTMLDivElement>(null);
   const fetchPanelRef = useRef<HTMLDivElement>(null);
   const workspacePanelRef = useRef<HTMLDivElement>(null);
 
@@ -76,14 +77,14 @@ export function WorkspacePage() {
         id: "guide",
         title: "Guide is always available",
         description: "Use Guide at the bottom of the sidebar whenever you want to replay the walkthrough.",
-        placement: "top",
+        placement: "right",
         targetRef: guideButtonRef,
       },
       {
         id: "settings",
         title: "Settings stay close to the workspace",
         description: "Service keys and environment controls live beside the guide so they are easy to find.",
-        placement: "top",
+        placement: "right",
         targetRef: settingsButtonRef,
       },
       {
@@ -91,7 +92,7 @@ export function WorkspacePage() {
         title: "Your library is the left rail",
         description: "Every processed transcript stays here so you can reopen work without losing context.",
         placement: "right",
-        targetRef: historyPanelRef,
+        targetRef: historyListRef,
       },
       {
         id: "fetch",
@@ -195,6 +196,7 @@ export function WorkspacePage() {
         <HistoryRail
           guideButtonRef={guideButtonRef}
           historyPanelRef={historyPanelRef}
+          historyListRef={historyListRef}
           items={history.items}
           loading={history.loading}
           onDelete={(id) => setDeleteCandidateId(id)}
