@@ -93,16 +93,14 @@ export function HistoryRail({
             ) : null}
 
             {items.map((item) => (
-              <button
+              <div
                 className={cn(
-                  "group relative flex w-full min-w-0 items-center gap-2.5 rounded px-2 py-1.5 text-left transition-colors",
+                  "group grid w-full min-w-0 grid-cols-[20px,1fr,28px] items-center gap-2 rounded px-2 py-1.5 transition-colors",
                   selectedId === item.id
-                    ? "bg-secondary text-secondary-foreground shadow-sm"
-                    : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
+                    ? "bg-secondary shadow-sm"
+                    : "hover:bg-secondary/50",
                 )}
                 key={item.id}
-                onClick={() => onSelect(item.id)}
-                type="button"
               >
                 <div className="h-5 w-5 shrink-0 overflow-hidden rounded-sm bg-muted-foreground/10">
                   {item.thumbnail_base64 ? (
@@ -118,29 +116,39 @@ export function HistoryRail({
                   )}
                 </div>
 
-                <div className="min-w-0 flex-1 overflow-hidden pr-1">
-                  <p className="block overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-medium leading-tight" title={item.title}>
+                <button
+                  className={cn(
+                    "min-w-0 overflow-hidden text-left",
+                    selectedId === item.id ? "text-secondary-foreground" : "text-muted-foreground group-hover:text-foreground",
+                  )}
+                  onClick={() => onSelect(item.id)}
+                  type="button"
+                >
+                  <span
+                    className="block overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-medium leading-tight"
+                    title={item.title}
+                  >
                     {item.title}
-                  </p>
-                </div>
+                  </span>
+                </button>
 
                 <Button
                   aria-label={`Delete ${item.title}`}
                   className={cn(
-                    "h-6 w-6 shrink-0 transition-all hover:bg-destructive hover:text-destructive-foreground",
-                    selectedId === item.id ? "opacity-100" : "opacity-35 group-hover:opacity-100",
+                    "h-7 w-7 shrink-0 opacity-100",
+                    selectedId === item.id
+                      ? "text-secondary-foreground hover:bg-destructive hover:text-destructive-foreground"
+                      : "text-muted-foreground/70 hover:bg-destructive hover:text-destructive-foreground",
                   )}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onDelete(item.id);
-                  }}
+                  onClick={() => onDelete(item.id)}
                   size="icon"
+                  title="Delete"
                   type="button"
                   variant="ghost"
                 >
-                  <Trash2 size={10} />
+                  <Trash2 size={12} />
                 </Button>
-              </button>
+              </div>
             ))}
           </div>
         </ScrollArea>
