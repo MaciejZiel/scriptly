@@ -77,7 +77,7 @@ export function SettingsPage() {
                 </div>
                 <div className="space-y-4 rounded border bg-card/20 p-4">
                   <p className="text-[11px] leading-relaxed text-muted-foreground/60">
-                    Configure an Inference API key to enable automated summaries for English transcripts.
+                    Configure a Hugging Face Inference Providers token to enable automated summaries for English transcripts.
                   </p>
                   <div className="flex gap-2">
                     <Input
@@ -141,6 +141,9 @@ export function SettingsPage() {
                   <span className="text-[10px] font-bold uppercase tracking-widest">Current Scope</span>
                 </div>
                 Scriptly keeps transcripts local and exposes Google Docs as the only optional cloud export.
+              </div>
+              <div className="rounded border border-border/40 bg-muted/5 p-4 text-[11px] text-muted-foreground/70">
+                Default summary model: `facebook/bart-large-cnn` via `router.huggingface.co`.
               </div>
             </div>
           </div>

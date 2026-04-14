@@ -33,6 +33,9 @@ def _summarize_once_sync(text: str, api_key: str) -> str:
     import requests
 
     settings = get_settings()
+    router_prefix = "https://router.huggingface.co/hf-inference/models/"
+    api_url = f"{router_prefix}{settings.huggingface_summarization_model}"
+
     headers = {"Authorization": f"Bearer {api_key}"}
     payload = {
         "inputs": text,
@@ -44,7 +47,7 @@ def _summarize_once_sync(text: str, api_key: str) -> str:
 
     for attempt in range(attempts):
         response = requests.post(
-            settings.huggingface_api_url,
+            api_url,
             headers=headers,
             json=payload,
             timeout=60,
@@ -69,6 +72,11 @@ def _summarize_once_sync(text: str, api_key: str) -> str:
         try:
             response.raise_for_status()
         except requests.HTTPError as exc:
+            if response.status_code == 410 or "router.huggingface.co" in response.text:
+                raise NetworkError(
+                    "The configured Hugging Face endpoint is outdated. Switch to router.huggingface.co in backend settings.",
+                    details=response.text,
+                ) from exc
             raise NetworkError("Summarization request failed.", details=response.text) from exc
 
         data = response.json()
@@ -81,6 +89,7 @@ def _summarize_once_sync(text: str, api_key: str) -> str:
 
 
 def _summarize_sync(text: str, language: str, api_key: str) -> str:
+    settings = get_settings()
     if not api_key:
         raise NoApiKeyError("API key required. Go to Settings to add it.")
 

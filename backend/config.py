@@ -11,8 +11,12 @@ class Settings(BaseSettings):
     backend_port: int = Field(default=8000, alias="BACKEND_PORT")
     frontend_url: str = Field(default="http://localhost:5173", alias="FRONTEND_URL")
     database_url: str = Field(default="sqlite:///./scriptly.db", alias="DATABASE_URL")
+    huggingface_summarization_model: str = Field(
+        default="facebook/bart-large-cnn",
+        alias="HUGGINGFACE_SUMMARIZATION_MODEL",
+    )
     huggingface_api_url: str = Field(
-        default="https://api-inference.huggingface.co/models/facebook/bart-large-cnn",
+        default="https://router.huggingface.co/hf-inference/models/facebook/bart-large-cnn",
         alias="HUGGINGFACE_API_URL",
     )
     google_client_id: str = Field(default="", alias="GOOGLE_CLIENT_ID")
