@@ -15,6 +15,16 @@ function queueTone(status: QueueItem["status"]) {
   }
 }
 
+function sourceLabel(sourceType: QueueItem["source_type"]) {
+  switch (sourceType) {
+    case "file":
+      return "Local file";
+    case "url":
+    default:
+      return "YouTube URL";
+  }
+}
+
 export function QueueRibbon({ items }: { items: QueueItem[] }) {
   if (items.length === 0) {
     return null;
@@ -29,7 +39,10 @@ export function QueueRibbon({ items }: { items: QueueItem[] }) {
             className="flex min-w-[220px] flex-1 items-center justify-between rounded-full border border-white/10 bg-background/55 px-4 py-2"
             key={item.id}
           >
-            <span className="truncate pr-3 text-xs text-muted-foreground">{item.url}</span>
+            <div className="min-w-0 pr-3">
+              <p className="truncate text-xs text-muted-foreground">{item.label}</p>
+              <p className="mt-0.5 text-[10px] uppercase tracking-[0.2em] text-muted-foreground/70">{sourceLabel(item.source_type)}</p>
+            </div>
             <Badge variant={queueTone(item.status)}>{item.status}</Badge>
           </div>
         ))}

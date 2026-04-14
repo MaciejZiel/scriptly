@@ -20,6 +20,18 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
+function sourceLabel(sourceType: HistoryItem["source_type"]) {
+  switch (sourceType) {
+    case "audio":
+      return "Audio";
+    case "video":
+      return "Video";
+    case "youtube":
+    default:
+      return "YouTube";
+  }
+}
+
 type HistoryRailProps = {
   historyPanelRef: React.RefObject<HTMLDivElement | null>;
   settingsButtonRef: React.RefObject<HTMLAnchorElement | null>;
@@ -53,7 +65,7 @@ export function HistoryRail({
               <p className="text-xs uppercase tracking-[0.34em] text-primary/90">Transcript atelier</p>
               <h1 className="display-title mt-3 text-[2.45rem] leading-none">Scriptly</h1>
               <p className="mt-3 max-w-xs text-sm leading-6 text-muted-foreground">
-                A calmer surface for reading YouTube instead of fighting the player.
+                A calmer surface for YouTube links and local media instead of fighting the player.
               </p>
             </div>
             <div className="relative mt-5 flex flex-wrap gap-2">
@@ -99,7 +111,7 @@ export function HistoryRail({
 
                 {!loading && items.length === 0 ? (
                   <div className="rounded-[1.5rem] border border-dashed border-border bg-background/40 px-4 py-6 text-sm text-muted-foreground">
-                    No transcripts yet. Drop in a YouTube link to start your library.
+                    No transcripts yet. Drop in a YouTube link or local mp3/mp4 file to start your library.
                   </div>
                 ) : null}
 
@@ -149,6 +161,7 @@ export function HistoryRail({
                         </div>
 
                         <div className="mt-3 flex flex-wrap gap-2">
+                          <Badge variant="secondary">{sourceLabel(item.source_type)}</Badge>
                           <Badge variant="outline">{formatDate(item.created_at)}</Badge>
                           {item.label ? <Badge>{item.label}</Badge> : null}
                         </div>

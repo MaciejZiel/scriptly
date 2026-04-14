@@ -24,6 +24,18 @@ function formatDate(value: string | null) {
   }).format(new Date(value));
 }
 
+function sourceLabel(sourceType: TranscriptRecord["source_type"]) {
+  switch (sourceType) {
+    case "audio":
+      return "Audio upload";
+    case "video":
+      return "Video upload";
+    case "youtube":
+    default:
+      return "YouTube";
+  }
+}
+
 function formatSegmentTimestamp(seconds: number) {
   const total = Math.max(0, Math.floor(seconds));
   const hours = Math.floor(total / 3600);
@@ -122,6 +134,12 @@ export function TranscriptCanvas({
   onCopy,
   onExport,
 }: TranscriptCanvasProps) {
+  const normalizedLanguage = transcriptItem.language.toLowerCase();
+  const canTranslateFromEnglish = normalizedLanguage.startsWith("en");
+  const canTranslateFromPolish = normalizedLanguage.startsWith("pl");
+  const supportsTranslation = canTranslateFromEnglish || canTranslateFromPolish;
+  const summaryAllowed = summaryEnabled && canTranslateFromEnglish;
+
   return (
     <Card className="surface-panel overflow-hidden border-white/10">
       <CardContent className="p-0">
@@ -143,9 +161,12 @@ export function TranscriptCanvas({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <Badge variant="secondary">{transcriptItem.language.toUpperCase()}</Badge>
+                    <div className="flex flex-wrap gap-2">
+                      <Badge variant="secondary">{transcriptItem.language.toUpperCase()}</Badge>
+                      <Badge variant="outline">{sourceLabel(transcriptItem.source_type)}</Badge>
+                    </div>
                     <h2 className="display-title mt-4 text-4xl leading-tight">{transcriptItem.title}</h2>
-                    <p className="mt-2 text-sm text-muted-foreground">{transcriptItem.channel}</p>
+                    <p className="mt-2 text-sm text-muted-foreground">{transcriptItem.original_filename || transcriptItem.channel}</p>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
@@ -177,9 +198,7 @@ export function TranscriptCanvas({
             <Separator className="my-6 bg-white/10" />
 
             <ScrollArea className="h-[calc(100vh-23rem)] min-h-[420px] pr-4">
-              <div className="space-y-5 pr-2">
-                {renderTranscript(transcriptItem.transcript_json, transcriptSearch, includeTimestamps)}
-              </div>
+              <div className="space-y-5 pr-2">{renderTranscript(transcriptItem.transcript_json, transcriptSearch, includeTimestamps)}</div>
             </ScrollArea>
           </div>
 
@@ -227,24 +246,36 @@ export function TranscriptCanvas({
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold">Translation</p>
-                    <p className="text-xs leading-6 text-muted-foreground">Available only for English and Polish transcripts.</p>
+                    <p className="text-xs leading-6 text-muted-foreground">
+                      {supportsTranslation
+                        ? "Translate between English and Polish without leaving the workspace."
+                        : "Translation is currently available only for English and Polish transcripts."}
+                    </p>
                   </div>
                   <Languages className="text-primary" size={18} />
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <Button disabled={translating} onClick={() => onTranslate("en_to_pl")} size="sm" variant="outline">
-                    EN → PL
+                  <Button
+                    disabled={translating || !canTranslateFromEnglish}
+                    onClick={() => onTranslate("en_to_pl")}
+                    size="sm"
+                    variant="outline"
+                  >
+                    EN -&gt; PL
                   </Button>
-                  <Button disabled={translating} onClick={() => onTranslate("pl_to_en")} size="sm" variant="outline">
-                    PL → EN
+                  <Button
+                    disabled={translating || !canTranslateFromPolish}
+                    onClick={() => onTranslate("pl_to_en")}
+                    size="sm"
+                    variant="outline"
+                  >
+                    PL -&gt; EN
                   </Button>
                 </div>
 
                 {translatedText ? (
-                  <div className="rounded-[1.5rem] border border-white/10 bg-background/50 p-4 text-sm leading-7">
-                    {translatedText}
-                  </div>
+                  <div className="rounded-[1.5rem] border border-white/10 bg-background/50 p-4 text-sm leading-7">{translatedText}</div>
                 ) : null}
               </div>
 
@@ -254,7 +285,11 @@ export function TranscriptCanvas({
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold">Summary</p>
-                    <p className="text-xs leading-6 text-muted-foreground">English-only summary through Hugging Face Inference API.</p>
+                    <p className="text-xs leading-6 text-muted-foreground">
+                      {canTranslateFromEnglish
+                        ? "English-only summary through Hugging Face Inference API."
+                        : "Summary is available for English transcripts when a Hugging Face API key is configured."}
+                    </p>
                   </div>
                   <Sparkles className="text-primary" size={18} />
                 </div>
@@ -263,23 +298,20 @@ export function TranscriptCanvas({
                   <TooltipTrigger asChild>
                     <div className="inline-flex">
                       <Button
-                        disabled={!summaryEnabled || summarizing}
+                        disabled={!summaryAllowed || summarizing}
                         onClick={onSummarize}
                         size="sm"
-                        variant={summaryEnabled ? "default" : "outline"}
+                        variant={summaryAllowed ? "default" : "outline"}
                       >
                         {summarizing ? "Summarizing..." : "Generate summary"}
                       </Button>
                     </div>
                   </TooltipTrigger>
                   {!summaryEnabled ? <TooltipContent>Add a Hugging Face API key in Settings.</TooltipContent> : null}
+                  {summaryEnabled && !canTranslateFromEnglish ? <TooltipContent>Summary is currently limited to English transcripts.</TooltipContent> : null}
                 </Tooltip>
 
-                {summary ? (
-                  <div className="rounded-[1.5rem] border border-white/10 bg-background/50 p-4 text-sm leading-7">
-                    {summary}
-                  </div>
-                ) : null}
+                {summary ? <div className="rounded-[1.5rem] border border-white/10 bg-background/50 p-4 text-sm leading-7">{summary}</div> : null}
               </div>
 
               <Separator className="bg-white/10" />

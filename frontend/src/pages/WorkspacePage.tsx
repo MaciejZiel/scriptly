@@ -22,6 +22,10 @@ function downloadBlob(blob: Blob, filename: string) {
   window.URL.revokeObjectURL(objectUrl);
 }
 
+function fileSignature(file: File) {
+  return `${file.name}-${file.size}-${file.lastModified}`;
+}
+
 export function WorkspacePage() {
   const history = useHistory();
   const queue = useQueue();
@@ -29,6 +33,7 @@ export function WorkspacePage() {
   const transcript = useTranscript(history.selectedItem);
 
   const [urlInputs, setUrlInputs] = useState([""]);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [labelDraft, setLabelDraft] = useState("");
   const [notesDraft, setNotesDraft] = useState("");
   const [transcriptSearch, setTranscriptSearch] = useState("");
@@ -62,8 +67,8 @@ export function WorkspacePage() {
       },
       {
         id: "fetch",
-        title: "Fetch one link or a batch",
-        description: "Drop URLs into the composer, stack a few more if needed, then fetch everything into your local library.",
+        title: "Mix links with uploads",
+        description: "Drop in YouTube URLs, add local mp3 or mp4 files, then pull everything into one local library.",
         placement: "bottom",
         targetRef: fetchPanelRef,
       },
@@ -99,12 +104,15 @@ export function WorkspacePage() {
 
   async function handleFetch(event: FormEvent) {
     event.preventDefault();
-    const results = await queue.enqueue(urlInputs);
+    const urlResults = await queue.enqueue(urlInputs);
+    const fileResults = await queue.enqueueFiles(selectedFiles);
+    const results = [...urlResults, ...fileResults];
 
     if (results.length > 0) {
       await history.loadHistory(history.search);
       await history.selectHistoryItem(results[0].id);
       setUrlInputs([""]);
+      setSelectedFiles([]);
     }
   }
 
@@ -160,7 +168,17 @@ export function WorkspacePage() {
                     currentInputs.map((currentUrl, currentIndex) => (currentIndex === index ? value : currentUrl)),
                   )
                 }
+                onFilesSelected={(files) => {
+                  if (!files) {
+                    return;
+                  }
+                  setSelectedFiles((currentFiles) => [...currentFiles, ...Array.from(files)]);
+                }}
+                onRemoveFile={(signature) =>
+                  setSelectedFiles((currentFiles) => currentFiles.filter((file) => fileSignature(file) !== signature))
+                }
                 onSubmit={handleFetch}
+                selectedFiles={selectedFiles}
                 urlInputs={urlInputs}
               />
             </div>
