@@ -51,16 +51,17 @@ function getHighlightStyle(rect: TourRect | null) {
     return null;
   }
 
-  const top = clamp(rect.top - 6, VIEWPORT_PADDING, window.innerHeight - VIEWPORT_PADDING);
-  const left = clamp(rect.left - 6, VIEWPORT_PADDING, window.innerWidth - VIEWPORT_PADDING);
+  const padding = rect.width < 140 && rect.height < 48 ? 3 : 6;
+  const top = clamp(rect.top - padding, VIEWPORT_PADDING, window.innerHeight - VIEWPORT_PADDING);
+  const left = clamp(rect.left - padding, VIEWPORT_PADDING, window.innerWidth - VIEWPORT_PADDING);
   const maxWidth = window.innerWidth - left - VIEWPORT_PADDING;
   const maxHeight = window.innerHeight - top - VIEWPORT_PADDING;
 
   return {
     top: `${top}px`,
     left: `${left}px`,
-    width: `${clamp(rect.width + 12, 0, maxWidth)}px`,
-    height: `${clamp(rect.height + 12, 0, maxHeight)}px`,
+    width: `${clamp(rect.width + padding * 2, 0, maxWidth)}px`,
+    height: `${clamp(rect.height + padding * 2, 0, maxHeight)}px`,
   };
 }
 

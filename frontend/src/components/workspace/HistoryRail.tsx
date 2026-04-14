@@ -77,7 +77,7 @@ export function HistoryRail({
       </div>
 
       <div className="mt-2 px-4">
-        <div className="section-label w-fit" ref={historyAnchorRef as React.Ref<HTMLDivElement>}>
+        <div className="section-label w-fit leading-none" ref={historyAnchorRef as React.Ref<HTMLDivElement>}>
           Library
         </div>
       </div>
@@ -171,7 +171,7 @@ export function HistoryRail({
           size="sm"
           variant="ghost"
         >
-          <div className="inline-flex items-center gap-2" ref={guideAnchorRef as React.Ref<HTMLDivElement>}>
+          <div className="inline-flex w-fit items-center gap-2 leading-none" ref={guideAnchorRef as React.Ref<HTMLDivElement>}>
             <Compass size={14} className="opacity-50" />
             Guide
           </div>
@@ -183,7 +183,7 @@ export function HistoryRail({
           )}
           to="/settings"
         >
-          <div className="inline-flex items-center gap-2" ref={settingsAnchorRef as React.Ref<HTMLDivElement>}>
+          <div className="inline-flex w-fit items-center gap-2 leading-none" ref={settingsAnchorRef as React.Ref<HTMLDivElement>}>
             <Settings size={14} className="opacity-50" />
             Settings
           </div>
