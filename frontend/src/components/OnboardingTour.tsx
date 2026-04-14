@@ -11,6 +11,8 @@ export type TourStep = {
   title: string;
   description: string;
   placement?: TourPlacement;
+  offsetX?: number;
+  offsetY?: number;
   targetRef: RefObject<HTMLElement | null>;
 };
 
@@ -65,7 +67,12 @@ function getHighlightStyle(rect: TourRect | null) {
   };
 }
 
-function getCoachmarkPosition(rect: TourRect | null, placement: TourPlacement) {
+function getCoachmarkPosition(
+  rect: TourRect | null,
+  placement: TourPlacement,
+  offsetX = 0,
+  offsetY = 0,
+) {
   if (!rect) {
     return {
       top: `${VIEWPORT_PADDING}px`,
@@ -123,8 +130,8 @@ function getCoachmarkPosition(rect: TourRect | null, placement: TourPlacement) {
     left = rect.left + rect.width + gap;
   }
 
-  top = clamp(top, VIEWPORT_PADDING, viewportHeight - COACHMARK_ESTIMATED_HEIGHT - VIEWPORT_PADDING);
-  left = clamp(left, VIEWPORT_PADDING, viewportWidth - coachmarkWidth - VIEWPORT_PADDING);
+  top = clamp(top + offsetY, VIEWPORT_PADDING, viewportHeight - COACHMARK_ESTIMATED_HEIGHT - VIEWPORT_PADDING);
+  left = clamp(left + offsetX, VIEWPORT_PADDING, viewportWidth - coachmarkWidth - VIEWPORT_PADDING);
 
   return {
     top: `${top}px`,
@@ -179,8 +186,13 @@ export function OnboardingTour({
   }, [open]);
 
   const coachmarkStyle = useMemo(
-    () => getCoachmarkPosition(targetRect, currentStep.placement ?? "bottom"),
-    [currentStep.placement, targetRect],
+    () => getCoachmarkPosition(
+      targetRect,
+      currentStep.placement ?? "bottom",
+      currentStep.offsetX ?? 0,
+      currentStep.offsetY ?? 0,
+    ),
+    [currentStep.offsetX, currentStep.offsetY, currentStep.placement, targetRect],
   );
   const highlightStyle = useMemo(() => getHighlightStyle(targetRect), [targetRect]);
 
