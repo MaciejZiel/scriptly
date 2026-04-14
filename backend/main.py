@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from bootstrap import ensure_media_storage_dir, migrate_sqlite_schema
 import routers.export as export_router
 import routers.history as history_router
 import routers.settings as settings_router
@@ -27,6 +28,8 @@ load_dotenv()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    migrate_sqlite_schema()
+    ensure_media_storage_dir()
     db = SessionLocal()
     try:
         seed_default_settings(db)
