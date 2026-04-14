@@ -164,34 +164,32 @@ export function HistoryRail({
         </ScrollArea>
       </div>
 
-      <div className="mt-auto border-t border-border/40 p-2">
-        <div className="rounded-2xl border border-border/60 bg-background/60 p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.03)]">
-          <Button
-            className="h-8 w-full justify-start px-2 text-[11px] font-medium"
-            onClick={onOpenGuide}
-            size="sm"
-            variant="ghost"
-          >
-            <div className="inline-flex w-fit items-center gap-2 leading-none" ref={guideAnchorRef as React.Ref<HTMLDivElement>}>
-              <Compass size={14} className="opacity-50" />
-              Guide
-            </div>
-          </Button>
-          <Link
-            className={cn(
-              buttonVariants({ size: "sm", variant: "ghost" }),
-              "h-8 w-full justify-start px-2 text-[11px] font-medium hover:bg-secondary/50",
-            )}
-            to="/settings"
-          >
-            <div className="inline-flex w-fit items-center gap-2 leading-none" ref={settingsAnchorRef as React.Ref<HTMLDivElement>}>
-              <Settings size={14} className="opacity-50" />
-              Settings
-            </div>
-          </Link>
-          <div className="px-2 pb-1">
-            <ThemeToggle />
+      <div className="mt-auto space-y-1 border-t border-border/40 p-2">
+        <Button
+          className="h-8 w-full justify-start px-2 text-[11px] font-medium"
+          onClick={onOpenGuide}
+          size="sm"
+          variant="ghost"
+        >
+          <div className="inline-flex w-fit items-center gap-2 leading-none" ref={guideAnchorRef as React.Ref<HTMLDivElement>}>
+            <Compass size={14} className="opacity-50" />
+            Guide
           </div>
+        </Button>
+        <Link
+          className={cn(
+            buttonVariants({ size: "sm", variant: "ghost" }),
+            "h-8 w-full justify-start px-2 text-[11px] font-medium hover:bg-secondary/50",
+          )}
+          to="/settings"
+        >
+          <div className="inline-flex w-fit items-center gap-2 leading-none" ref={settingsAnchorRef as React.Ref<HTMLDivElement>}>
+            <Settings size={14} className="opacity-50" />
+            Settings
+          </div>
+        </Link>
+        <div className="px-2 pb-1">
+          <ThemeToggle />
         </div>
       </div>
     </aside>
