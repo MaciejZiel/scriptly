@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { KeyRound, Rocket, Sparkles, WandSparkles } from "lucide-react";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { useSettings } from "@/hooks/useSettings";
@@ -15,6 +14,10 @@ type SettingDrafts = {
   huggingface_api_key: string;
   notion_api_key: string;
 };
+
+function connectionLabel(value: string) {
+  return value ? "Connected" : "Not connected";
+}
 
 export function SettingsPage() {
   const { settings, loading, error, savingKey, saveSetting } = useSettings();
@@ -31,54 +34,58 @@ export function SettingsPage() {
   }, [settings]);
 
   return (
-    <div className="min-h-screen px-4 py-4 sm:px-6">
-      <div className="mx-auto max-w-6xl space-y-5">
-        <Card className="surface-panel overflow-hidden border-white/10">
-          <CardContent className="grid gap-0 p-0 lg:grid-cols-[1.1fr_0.9fr]">
-            <div className="relative overflow-hidden px-7 py-8 sm:px-8">
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,var(--hero-glow),transparent_52%)]" />
-              <div className="relative">
-                <Badge variant="secondary">Configuration</Badge>
-                <h1 className="display-title mt-5 text-5xl leading-none">Tune the workspace, not the clutter.</h1>
-                <p className="mt-5 max-w-xl text-sm leading-7 text-muted-foreground">
-                  Hook in the services you actually want, keep the UI aligned with your theme and reopen the guided tour whenever you need a quick refresher.
-                </p>
-              </div>
-            </div>
+    <div className="app-shell min-h-screen px-5 py-6 sm:px-6">
+      <div className="mx-auto max-w-[1120px] space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="section-label">Settings</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight">Workspace settings</h1>
+            <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+              Manage service connections, product preferences, and guided tour behavior without leaving the app.
+            </p>
+          </div>
 
-            <div className="border-t border-white/10 px-6 py-6 lg:border-l lg:border-t-0">
-              <div className="flex flex-wrap gap-2">
-                <ThemeToggle />
-                <Button asChild size="sm" variant="outline">
-                  <Link to="/">Back to workspace</Link>
-                </Button>
-              </div>
-              <div className="mt-6 rounded-[1.5rem] border border-white/10 bg-background/50 p-4">
-                <p className="text-sm font-semibold">Current state</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Badge variant={settings.huggingface_api_key ? "default" : "outline"}>Hugging Face</Badge>
-                  <Badge variant={settings.notion_api_key ? "default" : "outline"}>Notion</Badge>
-                  <Badge variant={settings.google_refresh_token ? "default" : "outline"}>Google Docs</Badge>
-                </div>
-              </div>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Button asChild size="sm" variant="outline">
+              <Link to="/">Back to workspace</Link>
+            </Button>
+          </div>
+        </div>
+
+        <ErrorDisplay error={error} />
+
+        <Card className="surface-panel">
+          <CardContent className="grid gap-3 p-4 sm:grid-cols-3">
+            <div className="rounded-lg border border-border bg-background/60 px-4 py-4">
+              <p className="text-xs font-medium uppercase tracking-[0.04em] text-muted-foreground">Hugging Face</p>
+              <p className="mt-2 text-sm font-medium tracking-tight">{connectionLabel(settings.huggingface_api_key)}</p>
+            </div>
+            <div className="rounded-lg border border-border bg-background/60 px-4 py-4">
+              <p className="text-xs font-medium uppercase tracking-[0.04em] text-muted-foreground">Notion</p>
+              <p className="mt-2 text-sm font-medium tracking-tight">{connectionLabel(settings.notion_api_key)}</p>
+            </div>
+            <div className="rounded-lg border border-border bg-background/60 px-4 py-4">
+              <p className="text-xs font-medium uppercase tracking-[0.04em] text-muted-foreground">Google Docs</p>
+              <p className="mt-2 text-sm font-medium tracking-tight">{connectionLabel(settings.google_refresh_token)}</p>
             </div>
           </CardContent>
         </Card>
 
-        <ErrorDisplay error={error} />
-
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Card className="surface-panel border-white/10">
-            <CardContent className="space-y-4 p-6">
-              <div className="flex items-start justify-between gap-3">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="surface-panel">
+            <CardHeader className="pb-4">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold">Hugging Face</p>
-                  <p className="mt-1 text-sm leading-7 text-muted-foreground">
-                    Add an API key to unlock transcript summaries. Summary stays limited to English transcripts in this version.
-                  </p>
+                  <CardTitle className="text-base font-semibold tracking-tight">Hugging Face</CardTitle>
+                  <CardDescription className="mt-1 leading-6">
+                    Add an API key to enable transcript summaries for English transcripts.
+                  </CardDescription>
                 </div>
-                <Sparkles className="text-primary" size={18} />
+                <Badge variant={settings.huggingface_api_key ? "default" : "outline"}>{connectionLabel(settings.huggingface_api_key)}</Badge>
               </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
               <Input
                 onChange={(event) => setDrafts((currentDrafts) => ({ ...currentDrafts, huggingface_api_key: event.target.value }))}
                 placeholder="hf_..."
@@ -94,17 +101,19 @@ export function SettingsPage() {
             </CardContent>
           </Card>
 
-          <Card className="surface-panel border-white/10">
-            <CardContent className="space-y-4 p-6">
-              <div className="flex items-start justify-between gap-3">
+          <Card className="surface-panel">
+            <CardHeader className="pb-4">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold">Notion</p>
-                  <p className="mt-1 text-sm leading-7 text-muted-foreground">
-                    Use a Notion integration token to create a fresh page directly from the export rail.
-                  </p>
+                  <CardTitle className="text-base font-semibold tracking-tight">Notion</CardTitle>
+                  <CardDescription className="mt-1 leading-6">
+                    Use a Notion integration token to create pages directly from transcript exports.
+                  </CardDescription>
                 </div>
-                <KeyRound className="text-primary" size={18} />
+                <Badge variant={settings.notion_api_key ? "default" : "outline"}>{connectionLabel(settings.notion_api_key)}</Badge>
               </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
               <Input
                 onChange={(event) => setDrafts((currentDrafts) => ({ ...currentDrafts, notion_api_key: event.target.value }))}
                 placeholder="secret_..."
@@ -120,34 +129,34 @@ export function SettingsPage() {
             </CardContent>
           </Card>
 
-          <Card className="surface-panel border-white/10">
-            <CardContent className="space-y-4 p-6">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold">Google Docs</p>
-                  <p className="mt-1 text-sm leading-7 text-muted-foreground">
-                    Export uses a Google Cloud OAuth client configured in <code>backend/.env</code>. After the first auth flow only the refresh token is kept.
-                  </p>
-                </div>
-                <Rocket className="text-primary" size={18} />
+          <Card className="surface-panel">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-base font-semibold tracking-tight">Google Docs</CardTitle>
+              <CardDescription className="mt-1 leading-6">
+                Google Docs export uses the OAuth client configured in <code>backend/.env</code>. After the first auth flow only the refresh token is kept.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="rounded-lg border border-border bg-background/60 px-4 py-4">
+                <p className="text-sm font-medium tracking-tight">{settings.google_refresh_token ? "Connected and reusable" : "Not connected yet"}</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">Run the first Google Docs export after configuring the OAuth credentials locally.</p>
               </div>
               <Separator />
-              <div className="rounded-[1.5rem] border border-white/10 bg-background/50 p-4 text-sm text-muted-foreground">
-                Status: {settings.google_refresh_token ? "Connected and reusable" : "Not connected yet"}
-              </div>
+              <p className="text-xs leading-5 text-muted-foreground">No key is entered here because the client credentials are managed through local environment variables.</p>
             </CardContent>
           </Card>
 
-          <Card className="surface-panel border-white/10">
-            <CardContent className="space-y-4 p-6">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold">Guided tour</p>
-                  <p className="mt-1 text-sm leading-7 text-muted-foreground">
-                    Bring back the anchored onboarding coachmarks on the workspace the next time you open it.
-                  </p>
-                </div>
-                <WandSparkles className="text-primary" size={18} />
+          <Card className="surface-panel">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-base font-semibold tracking-tight">Guided tour</CardTitle>
+              <CardDescription className="mt-1 leading-6">
+                Show the anchored onboarding steps again the next time the workspace opens.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="rounded-lg border border-border bg-background/60 px-4 py-4">
+                <p className="text-sm font-medium tracking-tight">{settings.onboarding_shown === "false" ? "Tour will open on next visit" : "Tour is currently dismissed"}</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">The tour points to the actual sidebar, input area, and transcript workspace.</p>
               </div>
               <Button
                 disabled={savingKey === "onboarding_shown"}

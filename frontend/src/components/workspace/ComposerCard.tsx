@@ -1,7 +1,6 @@
 import { ChangeEvent, FormEvent } from "react";
-import { ArrowRight, FileAudio2, Film, Plus, Upload } from "lucide-react";
+import { FileAudio2, Film, Link2, Plus, Upload, X } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,6 +19,13 @@ function fileSignature(file: File) {
   return `${file.name}-${file.size}-${file.lastModified}`;
 }
 
+function formatFileSize(bytes: number) {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export function ComposerCard({
   urlInputs,
   selectedFiles,
@@ -29,54 +35,44 @@ export function ComposerCard({
   onRemoveFile,
   onSubmit,
 }: ComposerCardProps) {
-  const hasInputs = urlInputs.some((url) => url.trim().length > 0) || selectedFiles.length > 0;
+  const readySources = urlInputs.filter((url) => url.trim().length > 0).length + selectedFiles.length;
+  const hasInputs = readySources > 0;
 
   return (
-    <Card className="surface-panel overflow-hidden border-white/10">
+    <Card className="rounded-none border-0 border-b border-border shadow-none">
       <CardContent className="p-0">
-        <div className="grid gap-0 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="relative overflow-hidden px-7 py-8 sm:px-8">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,var(--hero-glow),transparent_50%)]" />
-            <div className="relative">
-              <Badge className="mb-4" variant="secondary">
-                Local-first workflow
-              </Badge>
-              <h2 className="display-title max-w-2xl text-4xl leading-[0.95] sm:text-5xl">
-                Turn a YouTube link or local media file into something you can actually work with.
-              </h2>
-              <p className="mt-5 max-w-xl text-sm leading-7 text-muted-foreground">
-                Mix YouTube URLs with local uploads, reopen everything from history, annotate the text, translate it, summarize it and push it out to the tools you already use.
-              </p>
-              <div className="mt-8 flex flex-wrap gap-2">
-                <Badge variant="outline">YouTube URLs</Badge>
-                <Badge variant="outline">Local audio</Badge>
-                <Badge variant="outline">Local video</Badge>
+        <form onSubmit={onSubmit}>
+          <div className="grid xl:grid-cols-[1fr_260px] divide-x divide-border">
+            {/* YouTube URLs */}
+            <div className="px-3 py-2.5">
+              <div className="flex items-center justify-between">
+                <p className="section-label">YouTube URLs</p>
+                <Button className="h-6 gap-1 px-1.5 text-[11px]" onClick={onAddField} size="sm" type="button" variant="ghost">
+                  <Plus size={11} />
+                  Add
+                </Button>
+              </div>
+              <div className="mt-2 space-y-1.5">
+                {urlInputs.map((url, index) => (
+                  <div className="flex items-center gap-1.5" key={index}>
+                    <Link2 className="shrink-0 text-muted-foreground/50" size={12} />
+                    <Input
+                      className="h-7 text-xs"
+                      onChange={(event) => onChangeUrl(index, event.target.value)}
+                      placeholder="https://youtube.com/watch?v=…"
+                      value={url}
+                    />
+                  </div>
+                ))}
               </div>
             </div>
-          </div>
 
-          <div className="border-t border-white/10 px-6 py-6 lg:border-l lg:border-t-0">
-            <form className="space-y-3" onSubmit={onSubmit}>
-              {urlInputs.map((url, index) => (
-                <Input
-                  key={index}
-                  onChange={(event) => onChangeUrl(index, event.target.value)}
-                  placeholder="https://youtube.com/watch?v=..."
-                  value={url}
-                />
-              ))}
-
-              <label className="flex cursor-pointer items-center justify-between rounded-[1.4rem] border border-dashed border-white/15 bg-background/45 px-4 py-4 transition hover:border-primary/40 hover:bg-background/70">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-full bg-primary/12 p-2 text-primary">
-                    <Upload size={16} />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold">Add local media</p>
-                    <p className="text-xs text-muted-foreground">Pick one or more .mp3 or .mp4 files</p>
-                  </div>
-                </div>
-                <Badge variant="secondary">Upload</Badge>
+            {/* Local media */}
+            <div className="px-3 py-2.5">
+              <p className="section-label">Local media</p>
+              <label className="mt-2 flex cursor-pointer items-center gap-2 rounded border border-dashed border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted/20">
+                <Upload className="shrink-0" size={12} />
+                Choose .mp3 or .mp4
                 <input
                   accept=".mp3,.mp4,audio/mpeg,video/mp4"
                   className="hidden"
@@ -87,35 +83,40 @@ export function ComposerCard({
               </label>
 
               {selectedFiles.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
+                <div className="mt-1.5 space-y-1">
                   {selectedFiles.map((file) => (
-                    <button
-                      className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-background/55 px-3 py-2 text-xs transition hover:bg-background/80"
-                      key={fileSignature(file)}
-                      onClick={() => onRemoveFile(fileSignature(file))}
-                      type="button"
-                    >
-                      {file.type.startsWith("video") ? <Film size={14} /> : <FileAudio2 size={14} />}
-                      <span>{file.name}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5 rounded border border-border px-2 py-1" key={fileSignature(file)}>
+                      {file.type.startsWith("video") ? (
+                        <Film className="shrink-0 text-muted-foreground" size={11} />
+                      ) : (
+                        <FileAudio2 className="shrink-0 text-muted-foreground" size={11} />
+                      )}
+                      <span className="flex-1 truncate text-[11px]">{file.name}</span>
+                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{formatFileSize(file.size)}</span>
+                      <Button
+                        className="h-4 w-4"
+                        onClick={() => onRemoveFile(fileSignature(file))}
+                        size="icon"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <X size={10} />
+                      </Button>
+                    </div>
                   ))}
                 </div>
               ) : null}
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                <Button disabled={!hasInputs} type="submit">
-                  Process inputs
-                  <ArrowRight size={16} />
-                </Button>
-                <Button onClick={onAddField} type="button" variant="outline">
-                  <Plus size={16} />
-                  Add field
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">You can mix YouTube links with local files in the same session.</p>
-            </form>
+            </div>
           </div>
-        </div>
+
+          {/* Footer */}
+          <div className="flex items-center justify-between border-t border-border px-3 py-1.5">
+            <span className="font-mono text-[10px] text-muted-foreground">{readySources} source{readySources === 1 ? "" : "s"} ready</span>
+            <Button className="h-7 px-3 text-xs" disabled={!hasInputs} size="sm" type="submit">
+              Process inputs
+            </Button>
+          </div>
+        </form>
       </CardContent>
     </Card>
   );

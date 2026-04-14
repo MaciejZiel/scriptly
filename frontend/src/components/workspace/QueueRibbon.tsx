@@ -1,52 +1,49 @@
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import type { QueueItem } from "@/hooks/useQueue";
 
-function queueTone(status: QueueItem["status"]) {
-  switch (status) {
-    case "pending":
-      return "secondary";
-    case "fetching":
-      return "outline";
-    case "done":
-      return "default";
-    case "error":
-      return "destructive";
-  }
-}
-
-function sourceLabel(sourceType: QueueItem["source_type"]) {
-  switch (sourceType) {
-    case "file":
-      return "Local file";
-    case "url":
-    default:
-      return "YouTube URL";
-  }
+function StatusDot({ status }: { status: QueueItem["status"] }) {
+  return (
+    <span
+      className={cn(
+        "inline-block h-1.5 w-1.5 shrink-0 rounded-full",
+        status === "pending" && "bg-muted-foreground",
+        status === "fetching" && "animate-pulse bg-primary",
+        status === "done" && "bg-green-500",
+        status === "error" && "bg-destructive",
+      )}
+    />
+  );
 }
 
 export function QueueRibbon({ items }: { items: QueueItem[] }) {
-  if (items.length === 0) {
-    return null;
-  }
+  if (items.length === 0) return null;
+
+  const activeCount = items.filter((i) => i.status === "pending" || i.status === "fetching").length;
+  const errorCount = items.filter((i) => i.status === "error").length;
 
   return (
-    <Card className="surface-panel border-white/10">
-      <CardContent className="flex flex-wrap items-center gap-3 p-4">
-        <Badge variant="secondary">Queue</Badge>
+    <div className="flex items-center gap-3 border-t border-border bg-card/40 px-3 py-1.5">
+      <span className="section-label shrink-0">Queue</span>
+
+      <div className="flex min-w-0 flex-1 flex-wrap gap-x-3 gap-y-1">
         {items.map((item) => (
-          <div
-            className="flex min-w-[220px] flex-1 items-center justify-between rounded-full border border-white/10 bg-background/55 px-4 py-2"
-            key={item.id}
-          >
-            <div className="min-w-0 pr-3">
-              <p className="truncate text-xs text-muted-foreground">{item.label}</p>
-              <p className="mt-0.5 text-[10px] uppercase tracking-[0.2em] text-muted-foreground/70">{sourceLabel(item.source_type)}</p>
-            </div>
-            <Badge variant={queueTone(item.status)}>{item.status}</Badge>
+          <div className="flex items-center gap-1.5 min-w-0" key={item.id}>
+            <StatusDot status={item.status} />
+            <span className="max-w-[180px] truncate text-xs">{item.label}</span>
+            {item.error && (
+              <span className="truncate text-[10px] text-destructive">{item.error.message}</span>
+            )}
           </div>
         ))}
-      </CardContent>
-    </Card>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        {errorCount > 0 && (
+          <Badge variant="destructive">{errorCount} error{errorCount !== 1 ? "s" : ""}</Badge>
+        )}
+        <span className="font-mono text-[10px] text-muted-foreground">{activeCount} active</span>
+      </div>
+    </div>
   );
 }

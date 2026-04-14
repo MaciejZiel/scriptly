@@ -1,7 +1,6 @@
 import { RefObject, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -45,7 +44,7 @@ function getCoachmarkPosition(rect: TourRect | null, placement: TourPlacement) {
     };
   }
 
-  const gap = 18;
+  const gap = 14;
   const centerX = rect.left + rect.width / 2;
   const centerY = rect.top + rect.height / 2;
 
@@ -134,35 +133,43 @@ export function OnboardingTour({
 
   return createPortal(
     <div className="pointer-events-none fixed inset-0 z-[100]">
-      <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[2px]" />
+      <div className="absolute inset-0 bg-background/70" />
 
       {targetRect ? (
         <div
-          className="absolute rounded-[1.75rem] border border-primary/70 shadow-[0_0_0_9999px_rgba(2,6,23,0.68)] transition-all duration-300"
+          className="absolute rounded-xl border border-primary/50 shadow-[0_0_0_9999px_rgba(3,7,18,0.58)] transition-all duration-200"
           style={{
-            top: `${targetRect.top - 8}px`,
-            left: `${targetRect.left - 8}px`,
-            width: `${targetRect.width + 16}px`,
-            height: `${targetRect.height + 16}px`,
+            top: `${targetRect.top - 6}px`,
+            left: `${targetRect.left - 6}px`,
+            width: `${targetRect.width + 12}px`,
+            height: `${targetRect.height + 12}px`,
           }}
         />
       ) : null}
 
       <div
-        className="pointer-events-auto absolute w-[min(380px,calc(100vw-2rem))] transition-all duration-300"
+        className="pointer-events-auto absolute w-[min(340px,calc(100vw-2rem))] transition-all duration-200"
         style={coachmarkStyle}
       >
-        <Card className="border-primary/30 bg-popover/95">
-          <CardHeader className="pb-4">
-            <Badge className="w-fit" variant="secondary">
-              Step {currentStepIndex + 1} of {steps.length}
-            </Badge>
-            <CardTitle className="display-title text-2xl">{currentStep.title}</CardTitle>
+        <Card className="surface-panel">
+          <CardHeader className="space-y-3 pb-3">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-muted-foreground">Guided tour</p>
+              <div className="flex items-center gap-1.5">
+                {steps.map((step, index) => (
+                  <span
+                    className={index === currentStepIndex ? "h-1.5 w-5 rounded-full bg-primary" : "h-1.5 w-1.5 rounded-full bg-muted-foreground/40"}
+                    key={step.id}
+                  />
+                ))}
+              </div>
+            </div>
+            <CardTitle className="text-base font-semibold tracking-tight">{currentStep.title}</CardTitle>
             <CardDescription className="leading-6 text-muted-foreground">{currentStep.description}</CardDescription>
           </CardHeader>
-          <CardContent className="flex items-center justify-between gap-3">
+          <CardContent className="flex items-center justify-between gap-3 pt-0">
             <Button onClick={() => void onComplete()} size="sm" variant="ghost">
-              Skip tour
+              Skip
             </Button>
             <div className="flex gap-2">
               {currentStepIndex > 0 ? (

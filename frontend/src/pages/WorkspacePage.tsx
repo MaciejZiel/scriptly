@@ -7,6 +7,7 @@ import { EmptyWorkspace } from "@/components/workspace/EmptyWorkspace";
 import { HistoryRail } from "@/components/workspace/HistoryRail";
 import { QueueRibbon } from "@/components/workspace/QueueRibbon";
 import { TranscriptCanvas } from "@/components/workspace/TranscriptCanvas";
+import { Badge } from "@/components/ui/badge";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useHistory } from "@/hooks/useHistory";
 import { useQueue } from "@/hooks/useQueue";
@@ -24,6 +25,18 @@ function downloadBlob(blob: Blob, filename: string) {
 
 function fileSignature(file: File) {
   return `${file.name}-${file.size}-${file.lastModified}`;
+}
+
+function sourceLabel(sourceType: string) {
+  switch (sourceType) {
+    case "audio":
+      return "Audio";
+    case "video":
+      return "Video";
+    case "youtube":
+    default:
+      return "YouTube";
+  }
 }
 
 export function WorkspacePage() {
@@ -48,35 +61,36 @@ export function WorkspacePage() {
   const combinedError = transcript.error ?? history.error ?? settings.error;
   const summaryEnabled = settings.settings.huggingface_api_key !== "";
   const tourOpen = settings.settings.onboarding_shown === "false" && !tourDismissed;
+  const activeQueueCount = queue.items.filter((item) => item.status === "pending" || item.status === "fetching").length;
 
   const tourSteps = useMemo<TourStep[]>(
     () => [
       {
         id: "settings",
-        title: "Settings live in the rail",
-        description: "Add your Hugging Face and Notion keys from here, then reopen the tour any time from the Settings page.",
-        placement: "bottom",
+        title: "Settings stay close to the workspace",
+        description: "Service keys, theme controls, and the guided tour live in one predictable place at the bottom of the sidebar.",
+        placement: "top",
         targetRef: settingsButtonRef,
       },
       {
         id: "history",
-        title: "History stays one click away",
-        description: "This rail keeps your past transcripts close so you can jump between videos without losing context.",
+        title: "Your library is the left rail",
+        description: "Every processed transcript stays here so you can reopen work without losing context.",
         placement: "right",
         targetRef: historyPanelRef,
       },
       {
         id: "fetch",
-        title: "Mix links with uploads",
-        description: "Drop in YouTube URLs, add local mp3 or mp4 files, then pull everything into one local library.",
+        title: "Start from links or local media",
+        description: "Paste YouTube URLs, upload mp3 or mp4 files, then process them from the same input area.",
         placement: "bottom",
         targetRef: fetchPanelRef,
       },
       {
         id: "workspace",
-        title: "Read, annotate and export here",
-        description: "The main canvas is where transcript reading, notes, translation, summary and exports all stay in one place.",
-        placement: "left",
+        title: "The workspace is the main focus",
+        description: "Reading, notes, translation, summary, and export all stay centered around the transcript itself.",
+        placement: "top",
         targetRef: workspacePanelRef,
       },
     ],
@@ -98,7 +112,6 @@ export function WorkspacePage() {
     const timeout = window.setTimeout(() => {
       void history.loadHistory(history.search);
     }, 250);
-
     return () => window.clearTimeout(timeout);
   }, [history.loadHistory, history.search]);
 
@@ -127,9 +140,7 @@ export function WorkspacePage() {
 
   async function handleExport(kind: "txt" | "pdf" | "docx" | "notion" | "gdocs") {
     const result = await transcript.runExport(kind);
-    if (!result || !selectedItem) {
-      return;
-    }
+    if (!result || !selectedItem) return;
 
     if (result instanceof Blob) {
       downloadBlob(result, `${selectedItem.title}.${kind}`);
@@ -143,80 +154,94 @@ export function WorkspacePage() {
 
   return (
     <TooltipProvider delayDuration={120}>
-      <div className="relative min-h-screen px-4 py-4 sm:px-6">
-        <OnboardingTour onComplete={completeTour} open={tourOpen} steps={tourSteps} />
+      <OnboardingTour onComplete={completeTour} open={tourOpen} steps={tourSteps} />
 
-        <div className="mx-auto grid min-h-[calc(100vh-2rem)] max-w-[1580px] grid-cols-1 gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
-          <HistoryRail
-            historyPanelRef={historyPanelRef}
-            items={history.items}
-            loading={history.loading}
-            onDelete={(id) => void history.removeHistoryItem(id)}
-            onSearchChange={history.setSearch}
-            onSelect={(id) => void history.selectHistoryItem(id)}
-            search={history.search}
-            selectedId={history.selectedId}
-            settingsButtonRef={settingsButtonRef}
-          />
+      <div className="flex h-screen overflow-hidden">
+        <HistoryRail
+          historyPanelRef={historyPanelRef}
+          items={history.items}
+          loading={history.loading}
+          onDelete={(id) => void history.removeHistoryItem(id)}
+          onSearchChange={history.setSearch}
+          onSelect={(id) => void history.selectHistoryItem(id)}
+          search={history.search}
+          selectedId={history.selectedId}
+          settingsButtonRef={settingsButtonRef}
+        />
 
-          <main className="space-y-5">
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {/* Title bar */}
+          <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-card/60 px-4">
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">
+              {selectedItem ? selectedItem.title : "Transcript workspace"}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Badge variant="outline">{history.items.length} saved</Badge>
+              {activeQueueCount > 0 ? <Badge variant="secondary">{activeQueueCount} processing</Badge> : null}
+              {selectedItem ? <Badge variant="outline">{sourceLabel(selectedItem.source_type)}</Badge> : null}
+            </div>
+          </header>
+
+          {/* Input section */}
+          <div className="shrink-0">
+            {combinedError ? (
+              <div className="border-b border-border px-3 py-2">
+                <ErrorDisplay error={combinedError} />
+              </div>
+            ) : null}
             <div ref={fetchPanelRef}>
               <ComposerCard
-                onAddField={() => setUrlInputs((currentInputs) => [...currentInputs, ""])}
+                onAddField={() => setUrlInputs((cur) => [...cur, ""])}
                 onChangeUrl={(index, value) =>
-                  setUrlInputs((currentInputs) =>
-                    currentInputs.map((currentUrl, currentIndex) => (currentIndex === index ? value : currentUrl)),
-                  )
+                  setUrlInputs((cur) => cur.map((u, i) => (i === index ? value : u)))
                 }
                 onFilesSelected={(files) => {
-                  if (!files) {
-                    return;
-                  }
-                  setSelectedFiles((currentFiles) => [...currentFiles, ...Array.from(files)]);
+                  if (!files) return;
+                  setSelectedFiles((cur) => [...cur, ...Array.from(files)]);
                 }}
                 onRemoveFile={(signature) =>
-                  setSelectedFiles((currentFiles) => currentFiles.filter((file) => fileSignature(file) !== signature))
+                  setSelectedFiles((cur) => cur.filter((f) => fileSignature(f) !== signature))
                 }
                 onSubmit={handleFetch}
                 selectedFiles={selectedFiles}
                 urlInputs={urlInputs}
               />
             </div>
-
             <QueueRibbon items={queue.items} />
+          </div>
 
-            <ErrorDisplay error={combinedError} />
-
-            <div ref={workspacePanelRef}>
-              {selectedItem ? (
-                <TranscriptCanvas
-                  includeTimestamps={transcript.includeTimestamps}
-                  labelDraft={labelDraft}
-                  notesDraft={notesDraft}
-                  onCopy={async () => navigator.clipboard.writeText(selectedItem.transcript_text)}
-                  onExport={handleExport}
-                  onIncludeTimestampsChange={transcript.setIncludeTimestamps}
-                  onLabelChange={setLabelDraft}
-                  onNotesChange={setNotesDraft}
-                  onSaveLabel={() => void history.patchHistoryItem(selectedItem.id, { label: labelDraft })}
-                  onSaveNotes={() => void history.patchHistoryItem(selectedItem.id, { notes: notesDraft })}
-                  onSummarize={() => void transcript.summarize().then((summary) => summary && history.setSelectedItem({ ...selectedItem, summary }))}
-                  onTranscriptSearchChange={setTranscriptSearch}
-                  onTranslate={(direction) => void transcript.translate(direction)}
-                  summary={transcript.summary}
-                  summaryEnabled={summaryEnabled}
-                  summarizing={transcript.summarizing}
-                  transcriptItem={selectedItem}
-                  transcriptSearch={transcriptSearch}
-                  translatedText={transcript.translatedText}
-                  translating={transcript.translating}
-                />
-              ) : (
-                <EmptyWorkspace />
-              )}
-            </div>
-          </main>
-        </div>
+          {/* Workspace */}
+          <div className="min-h-0 flex-1 overflow-hidden" ref={workspacePanelRef}>
+            {selectedItem ? (
+              <TranscriptCanvas
+                includeTimestamps={transcript.includeTimestamps}
+                labelDraft={labelDraft}
+                notesDraft={notesDraft}
+                onCopy={async () => navigator.clipboard.writeText(selectedItem.transcript_text)}
+                onExport={handleExport}
+                onIncludeTimestampsChange={transcript.setIncludeTimestamps}
+                onLabelChange={setLabelDraft}
+                onNotesChange={setNotesDraft}
+                onSaveLabel={() => void history.patchHistoryItem(selectedItem.id, { label: labelDraft })}
+                onSaveNotes={() => void history.patchHistoryItem(selectedItem.id, { notes: notesDraft })}
+                onSummarize={() =>
+                  void transcript.summarize().then((summary) => summary && history.setSelectedItem({ ...selectedItem, summary }))
+                }
+                onTranscriptSearchChange={setTranscriptSearch}
+                onTranslate={(direction) => void transcript.translate(direction)}
+                summary={transcript.summary}
+                summaryEnabled={summaryEnabled}
+                summarizing={transcript.summarizing}
+                transcriptItem={selectedItem}
+                transcriptSearch={transcriptSearch}
+                translatedText={transcript.translatedText}
+                translating={transcript.translating}
+              />
+            ) : (
+              <EmptyWorkspace items={history.items} onSelect={(id) => void history.selectHistoryItem(id)} />
+            )}
+          </div>
+        </main>
       </div>
     </TooltipProvider>
   );

@@ -46,6 +46,7 @@ settings_config = get_settings()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings_config.frontend_url],
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

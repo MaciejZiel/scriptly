@@ -1,92 +1,84 @@
-import { Copy, ExternalLink, FileText, Globe, Languages, Search, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { Copy, Download, FileText, Languages, Search, Sparkles, StickyNote } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatDuration, readingTime } from "@/lib/utils";
+import { cn, formatDuration, readingTime } from "@/lib/utils";
 import type { TranscriptRecord, TranscriptSegment } from "@/types";
 
-function formatDate(value: string | null) {
-  if (!value) {
-    return "Unknown";
-  }
+type SidebarTab = "notes" | "translate" | "summary" | "export";
 
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(value));
+const SIDEBAR_TABS: { id: SidebarTab; label: string; icon: React.ElementType }[] = [
+  { id: "notes", label: "Notes", icon: StickyNote },
+  { id: "translate", label: "Translate", icon: Languages },
+  { id: "summary", label: "Summary", icon: Sparkles },
+  { id: "export", label: "Export", icon: Download },
+];
+
+function formatDate(value: string | null) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric" }).format(new Date(value));
 }
 
 function sourceLabel(sourceType: TranscriptRecord["source_type"]) {
   switch (sourceType) {
-    case "audio":
-      return "Audio upload";
-    case "video":
-      return "Video upload";
-    case "youtube":
-    default:
-      return "YouTube";
+    case "audio": return "Audio";
+    case "video": return "Video";
+    case "youtube": default: return "YouTube";
   }
 }
 
 function formatSegmentTimestamp(seconds: number) {
   const total = Math.max(0, Math.floor(seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-
-  if (hours > 0) {
-    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  }
-
-  return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 function highlightText(text: string, query: string) {
-  if (!query.trim()) {
-    return text;
-  }
-
+  if (!query.trim()) return text;
   const pattern = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig");
-  const parts = text.split(pattern);
-
-  return parts.map((part, index) =>
-    part.toLowerCase() === query.toLowerCase() ? (
-      <mark className="rounded-md bg-primary/70 px-1 text-primary-foreground" key={`${part}-${index}`}>
-        {part}
-      </mark>
-    ) : (
-      <span key={`${part}-${index}`}>{part}</span>
-    ),
+  return text.split(pattern).map((part, i) =>
+    part.toLowerCase() === query.toLowerCase()
+      ? <mark className="rounded bg-primary/20 px-0.5 text-foreground" key={i}>{part}</mark>
+      : <span key={i}>{part}</span>
   );
 }
 
 function renderTranscript(segments: TranscriptSegment[], query: string, includeTimestamps: boolean) {
-  const filteredSegments = query.trim()
-    ? segments.filter((segment) => segment.text.toLowerCase().includes(query.toLowerCase()))
+  const filtered = query.trim()
+    ? segments.filter((s) => s.text.toLowerCase().includes(query.toLowerCase()))
     : segments;
 
-  if (filteredSegments.length === 0) {
-    return <p className="text-sm text-muted-foreground">No matches for that phrase.</p>;
+  if (filtered.length === 0) {
+    return <p className="px-2 text-xs text-muted-foreground">No matches for that phrase.</p>;
   }
 
-  return filteredSegments.map((segment, index) => (
-    <p className="text-[15px] leading-8 text-foreground/95" key={`${segment.start}-${index}`}>
-      {includeTimestamps ? (
-        <span className="mr-3 rounded-full border border-border/70 bg-background/70 px-2 py-1 font-mono text-[11px] tracking-wide text-primary">
-          {formatSegmentTimestamp(segment.start)}
-        </span>
-      ) : null}
-      {highlightText(segment.text, query)}
-    </p>
+  return filtered.map((segment, i) => (
+    <article className="rounded px-2 py-2 transition-colors hover:bg-muted/30" key={`${segment.start}-${i}`}>
+      {includeTimestamps && (
+        <p className="mb-1 font-mono text-[10px] text-muted-foreground">{formatSegmentTimestamp(segment.start)}</p>
+      )}
+      <p className="text-sm leading-6 text-foreground">{highlightText(segment.text, query)}</p>
+    </article>
   ));
+}
+
+function StatChip({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline gap-1">
+      <span className="font-mono text-xs font-medium text-foreground">{value}</span>
+      <span className="text-[10px] text-muted-foreground">{label}</span>
+    </div>
+  );
 }
 
 type TranscriptCanvasProps = {
@@ -134,226 +126,306 @@ export function TranscriptCanvas({
   onCopy,
   onExport,
 }: TranscriptCanvasProps) {
-  const normalizedLanguage = transcriptItem.language.toLowerCase();
-  const canTranslateFromEnglish = normalizedLanguage.startsWith("en");
-  const canTranslateFromPolish = normalizedLanguage.startsWith("pl");
-  const supportsTranslation = canTranslateFromEnglish || canTranslateFromPolish;
-  const summaryAllowed = summaryEnabled && canTranslateFromEnglish;
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("notes");
+
+  const lang = transcriptItem.language.toLowerCase();
+  const canTranslateFromEn = lang.startsWith("en");
+  const canTranslateFromPl = lang.startsWith("pl");
+  const supportsTranslation = canTranslateFromEn || canTranslateFromPl;
+  const summaryAllowed = summaryEnabled && canTranslateFromEn;
+
+  const wordCount = transcriptItem.transcript_text.trim().split(/\s+/).filter(Boolean).length;
+  const wordCountLabel = wordCount >= 1000 ? `${(wordCount / 1000).toFixed(1)}k` : String(wordCount);
 
   return (
-    <Card className="surface-panel overflow-hidden border-white/10">
-      <CardContent className="p-0">
-        <div className="grid xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="min-w-0 px-7 py-7 sm:px-8">
-            <div className="flex flex-col gap-6 md:flex-row md:items-start">
-              {transcriptItem.thumbnail_base64 ? (
-                <img
-                  alt={transcriptItem.title}
-                  className="h-48 w-full max-w-[280px] rounded-[1.5rem] object-cover"
-                  src={`data:image/jpeg;base64,${transcriptItem.thumbnail_base64}`}
+    <Card className="flex h-full flex-col overflow-hidden rounded-none border-x-0 border-b-0 border-t border-border">
+      <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+
+        {/* ── Info bar ───────────────────────────────────────────── */}
+        <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2.5">
+          {transcriptItem.thumbnail_base64 ? (
+            <img
+              alt=""
+              className="h-8 w-12 shrink-0 rounded object-cover"
+              src={`data:image/jpeg;base64,${transcriptItem.thumbnail_base64}`}
+            />
+          ) : (
+            <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded border border-border bg-muted font-mono text-[9px] text-muted-foreground">
+              {sourceLabel(transcriptItem.source_type).slice(0, 3).toUpperCase()}
+            </div>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold leading-tight">{transcriptItem.title}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {transcriptItem.original_filename || transcriptItem.channel}
+            </p>
+          </div>
+
+          {/* Stat chips */}
+          <div className="hidden shrink-0 items-center divide-x divide-border xl:flex">
+            <div className="px-3">
+              <StatChip label="duration" value={formatDuration(transcriptItem.duration)} />
+            </div>
+            <div className="px-3">
+              <StatChip label="words" value={wordCountLabel} />
+            </div>
+            <div className="px-3">
+              <StatChip label="min read" value={String(readingTime(transcriptItem.transcript_text))} />
+            </div>
+            <div className="px-3">
+              <StatChip label="published" value={formatDate(transcriptItem.video_published_at)} />
+            </div>
+          </div>
+
+          {/* Badges */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Badge variant="outline">{sourceLabel(transcriptItem.source_type)}</Badge>
+            <Badge variant="outline">{transcriptItem.language.toUpperCase()}</Badge>
+            {transcriptItem.label ? <Badge variant="secondary">{transcriptItem.label}</Badge> : null}
+          </div>
+        </div>
+
+        {/* ── Two-column workspace ───────────────────────────────── */}
+        <div className="flex min-h-0 flex-1">
+
+          {/* Transcript column */}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col border-r border-border">
+            {/* Toolbar */}
+            <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5">
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={includeTimestamps}
+                  id="ts-toggle"
+                  onCheckedChange={onIncludeTimestampsChange}
                 />
-              ) : (
-                <div className="flex h-48 w-full max-w-[280px] items-center justify-center rounded-[1.5rem] bg-secondary text-secondary-foreground">
-                  No thumbnail
-                </div>
-              )}
-
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap gap-2">
-                      <Badge variant="secondary">{transcriptItem.language.toUpperCase()}</Badge>
-                      <Badge variant="outline">{sourceLabel(transcriptItem.source_type)}</Badge>
-                    </div>
-                    <h2 className="display-title mt-4 text-4xl leading-tight">{transcriptItem.title}</h2>
-                    <p className="mt-2 text-sm text-muted-foreground">{transcriptItem.original_filename || transcriptItem.channel}</p>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <Badge variant="outline">{formatDuration(transcriptItem.duration)}</Badge>
-                    <Badge variant="outline">{readingTime(transcriptItem.transcript_text)} min read</Badge>
-                    <Badge variant="outline">{formatDate(transcriptItem.video_published_at)}</Badge>
-                  </div>
-                </div>
-
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-3 rounded-full border border-white/10 bg-background/50 px-4 py-2">
-                    <Switch checked={includeTimestamps} onCheckedChange={onIncludeTimestampsChange} />
-                    <span className="text-sm">Show timestamps</span>
-                  </div>
-
-                  <div className="relative min-w-[260px] flex-1">
-                    <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
-                    <Input
-                      className="pl-11"
-                      onChange={(event) => onTranscriptSearchChange(event.target.value)}
-                      placeholder="Search inside the transcript"
-                      value={transcriptSearch}
-                    />
-                  </div>
-                </div>
+                <label className="cursor-pointer select-none text-xs text-muted-foreground" htmlFor="ts-toggle">
+                  Timestamps
+                </label>
               </div>
+              <div className="flex-1" />
+              <div className="relative w-52">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+                  size={12}
+                />
+                <Input
+                  className="h-7 pl-8 text-xs"
+                  onChange={(e) => onTranscriptSearchChange(e.target.value)}
+                  placeholder="Search transcript…"
+                  value={transcriptSearch}
+                />
+              </div>
+              <Button onClick={() => void onCopy()} size="sm" variant="ghost">
+                <Copy size={13} />
+                Copy
+              </Button>
             </div>
 
-            <Separator className="my-6 bg-white/10" />
-
-            <ScrollArea className="h-[calc(100vh-23rem)] min-h-[420px] pr-4">
-              <div className="space-y-5 pr-2">{renderTranscript(transcriptItem.transcript_json, transcriptSearch, includeTimestamps)}</div>
+            {/* Transcript scroll */}
+            <ScrollArea className="flex-1">
+              <div className="space-y-0.5 px-3 py-3">
+                {renderTranscript(transcriptItem.transcript_json, transcriptSearch, includeTimestamps)}
+              </div>
             </ScrollArea>
           </div>
 
-          <div className="border-t border-white/10 bg-background/35 xl:border-l xl:border-t-0">
-            <div className="space-y-6 px-6 py-7">
-              <div>
-                <p className="text-sm font-semibold">Quick details</p>
-                <p className="mt-1 text-xs leading-6 text-muted-foreground">
-                  Tag the transcript, leave notes and keep exports close to the text.
-                </p>
-              </div>
+          {/* ── Tools sidebar ─────────────────────────────────────── */}
+          <aside className="hidden w-72 shrink-0 flex-col xl:flex">
+            {/* Tab bar */}
+            <div className="flex shrink-0 border-b border-border">
+              {SIDEBAR_TABS.map(({ id, label, icon: Icon }) => (
+                <button
+                  className={cn(
+                    "flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition-colors",
+                    sidebarTab === id
+                      ? "border-b-2 border-primary text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                  key={id}
+                  onClick={() => setSidebarTab(id)}
+                  type="button"
+                >
+                  <Icon size={13} />
+                  {label}
+                </button>
+              ))}
+            </div>
 
-              <div className="space-y-3">
-                <div>
-                  <p className="mb-2 text-xs uppercase tracking-[0.24em] text-muted-foreground">Label</p>
-                  <Input
-                    onBlur={onSaveLabel}
-                    onChange={(event) => onLabelChange(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        onSaveLabel();
-                      }
-                    }}
-                    placeholder="Research, podcast, interview..."
-                    value={labelDraft}
-                  />
-                </div>
+            {/* Tab content */}
+            <ScrollArea className="flex-1">
+              <div className="p-4">
 
-                <div>
-                  <p className="mb-2 text-xs uppercase tracking-[0.24em] text-muted-foreground">Notes</p>
-                  <Textarea
-                    className="min-h-[140px]"
-                    onBlur={onSaveNotes}
-                    onChange={(event) => onNotesChange(event.target.value)}
-                    placeholder="Capture takeaways, quotes or next actions..."
-                    value={notesDraft}
-                  />
-                </div>
-              </div>
+                {/* ── Notes ── */}
+                {sidebarTab === "notes" && (
+                  <div className="space-y-3">
+                    <div>
+                      <p className="mb-1.5 section-label">Label</p>
+                      <Input
+                        className="h-7 text-xs"
+                        onBlur={onSaveLabel}
+                        onChange={(e) => onLabelChange(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onSaveLabel(); } }}
+                        placeholder="Research, podcast, interview…"
+                        value={labelDraft}
+                      />
+                    </div>
+                    <div>
+                      <p className="mb-1.5 section-label">Notes</p>
+                      <Textarea
+                        className="min-h-[120px] resize-none text-xs"
+                        onBlur={onSaveNotes}
+                        onChange={(e) => onNotesChange(e.target.value)}
+                        placeholder="Takeaways, quotes, next actions…"
+                        value={notesDraft}
+                      />
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">Saved automatically on blur or Enter.</p>
+                  </div>
+                )}
 
-              <Separator className="bg-white/10" />
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold">Translation</p>
-                    <p className="text-xs leading-6 text-muted-foreground">
+                {/* ── Translate ── */}
+                {sidebarTab === "translate" && (
+                  <div className="space-y-3">
+                    <p className="text-xs text-muted-foreground">
                       {supportsTranslation
-                        ? "Translate between English and Polish without leaving the workspace."
-                        : "Translation is currently available only for English and Polish transcripts."}
+                        ? "Translate the transcript without leaving the workspace."
+                        : "Translation is currently available for English and Polish transcripts."}
                     </p>
-                  </div>
-                  <Languages className="text-primary" size={18} />
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    disabled={translating || !canTranslateFromEnglish}
-                    onClick={() => onTranslate("en_to_pl")}
-                    size="sm"
-                    variant="outline"
-                  >
-                    EN -&gt; PL
-                  </Button>
-                  <Button
-                    disabled={translating || !canTranslateFromPolish}
-                    onClick={() => onTranslate("pl_to_en")}
-                    size="sm"
-                    variant="outline"
-                  >
-                    PL -&gt; EN
-                  </Button>
-                </div>
-
-                {translatedText ? (
-                  <div className="rounded-[1.5rem] border border-white/10 bg-background/50 p-4 text-sm leading-7">{translatedText}</div>
-                ) : null}
-              </div>
-
-              <Separator className="bg-white/10" />
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold">Summary</p>
-                    <p className="text-xs leading-6 text-muted-foreground">
-                      {canTranslateFromEnglish
-                        ? "English-only summary through Hugging Face Inference API."
-                        : "Summary is available for English transcripts when a Hugging Face API key is configured."}
-                    </p>
-                  </div>
-                  <Sparkles className="text-primary" size={18} />
-                </div>
-
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className="inline-flex">
+                    <div className="grid grid-cols-2 gap-2">
                       <Button
-                        disabled={!summaryAllowed || summarizing}
-                        onClick={onSummarize}
+                        className="flex-col gap-0.5 h-auto py-2.5"
+                        disabled={translating || !canTranslateFromEn}
+                        onClick={() => onTranslate("en_to_pl")}
                         size="sm"
-                        variant={summaryAllowed ? "default" : "outline"}
+                        variant="outline"
                       >
-                        {summarizing ? "Summarizing..." : "Generate summary"}
+                        <span className="text-xs font-semibold">EN → PL</span>
+                        <span className="text-[10px] text-muted-foreground font-normal">English to Polish</span>
+                      </Button>
+                      <Button
+                        className="flex-col gap-0.5 h-auto py-2.5"
+                        disabled={translating || !canTranslateFromPl}
+                        onClick={() => onTranslate("pl_to_en")}
+                        size="sm"
+                        variant="outline"
+                      >
+                        <span className="text-xs font-semibold">PL → EN</span>
+                        <span className="text-[10px] text-muted-foreground font-normal">Polish to English</span>
                       </Button>
                     </div>
-                  </TooltipTrigger>
-                  {!summaryEnabled ? <TooltipContent>Add a Hugging Face API key in Settings.</TooltipContent> : null}
-                  {summaryEnabled && !canTranslateFromEnglish ? <TooltipContent>Summary is currently limited to English transcripts.</TooltipContent> : null}
-                </Tooltip>
-
-                {summary ? <div className="rounded-[1.5rem] border border-white/10 bg-background/50 p-4 text-sm leading-7">{summary}</div> : null}
-              </div>
-
-              <Separator className="bg-white/10" />
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold">Export</p>
-                    <p className="text-xs leading-6 text-muted-foreground">Send the transcript out without losing the local original.</p>
+                    {translating && (
+                      <p className="text-xs text-muted-foreground">Translating…</p>
+                    )}
+                    {translatedText && (
+                      <div className="rounded border border-border bg-muted/20 p-3 text-xs leading-5">
+                        {translatedText}
+                      </div>
+                    )}
                   </div>
-                  <ExternalLink className="text-primary" size={18} />
-                </div>
+                )}
 
-                <div className="grid grid-cols-2 gap-2">
-                  <Button onClick={() => void onCopy()} size="sm" variant="outline">
-                    <Copy size={14} />
-                    Copy
-                  </Button>
-                  <Button onClick={() => onExport("txt")} size="sm" variant="outline">
-                    <FileText size={14} />
-                    TXT
-                  </Button>
-                  <Button onClick={() => onExport("pdf")} size="sm" variant="outline">
-                    <FileText size={14} />
-                    PDF
-                  </Button>
-                  <Button onClick={() => onExport("docx")} size="sm" variant="outline">
-                    <FileText size={14} />
-                    DOCX
-                  </Button>
-                  <Button onClick={() => onExport("notion")} size="sm" variant="outline">
-                    <ExternalLink size={14} />
-                    Notion
-                  </Button>
-                  <Button onClick={() => onExport("gdocs")} size="sm" variant="outline">
-                    <Globe size={14} />
-                    GDocs
-                  </Button>
-                </div>
+                {/* ── Summary ── */}
+                {sidebarTab === "summary" && (
+                  <div className="space-y-3">
+                    <p className="text-xs text-muted-foreground">
+                      {canTranslateFromEn
+                        ? "Generate an AI summary of this transcript using Hugging Face."
+                        : "Summarization is currently limited to English transcripts."}
+                    </p>
+                    {!summaryEnabled && (
+                      <div className="rounded border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+                        Add a Hugging Face API key in{" "}
+                        <a className="text-primary underline-offset-2 hover:underline" href="/settings">
+                          Settings
+                        </a>{" "}
+                        to enable summarization.
+                      </div>
+                    )}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div className="inline-flex w-full">
+                          <Button
+                            className="w-full"
+                            disabled={!summaryAllowed || summarizing}
+                            onClick={onSummarize}
+                            size="sm"
+                            variant={summaryAllowed ? "default" : "outline"}
+                          >
+                            <Sparkles size={13} />
+                            {summarizing ? "Summarizing…" : "Generate summary"}
+                          </Button>
+                        </div>
+                      </TooltipTrigger>
+                      {!summaryEnabled && <TooltipContent>Hugging Face API key required.</TooltipContent>}
+                      {summaryEnabled && !canTranslateFromEn && (
+                        <TooltipContent>English transcripts only.</TooltipContent>
+                      )}
+                    </Tooltip>
+                    {summary && (
+                      <div className="rounded border border-border bg-muted/20 p-3 text-xs leading-5">
+                        {summary}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* ── Export ── */}
+                {sidebarTab === "export" && (
+                  <div className="space-y-3">
+                    <p className="section-label">Download</p>
+                    <div className="space-y-1.5">
+                      {(
+                        [
+                          { kind: "txt", label: "Plain text", desc: ".txt file" },
+                          { kind: "pdf", label: "PDF document", desc: ".pdf file" },
+                          { kind: "docx", label: "Word document", desc: ".docx file" },
+                        ] as const
+                      ).map(({ kind, label, desc }) => (
+                        <button
+                          className="flex w-full items-center justify-between rounded border border-border bg-muted/10 px-3 py-2 transition-colors hover:bg-muted/30"
+                          key={kind}
+                          onClick={() => onExport(kind)}
+                          type="button"
+                        >
+                          <span className="text-xs font-medium">{label}</span>
+                          <span className="font-mono text-[10px] text-muted-foreground">{desc}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <p className="section-label mt-2">Send to</p>
+                    <div className="space-y-1.5">
+                      <button
+                        className="flex w-full items-center justify-between rounded border border-border bg-muted/10 px-3 py-2 transition-colors hover:bg-muted/30"
+                        onClick={() => onExport("notion")}
+                        type="button"
+                      >
+                        <span className="text-xs font-medium">Notion</span>
+                        <Badge variant="outline">API key</Badge>
+                      </button>
+                      <button
+                        className="flex w-full items-center justify-between rounded border border-border bg-muted/10 px-3 py-2 transition-colors hover:bg-muted/30"
+                        onClick={() => onExport("gdocs")}
+                        type="button"
+                      >
+                        <span className="text-xs font-medium">Google Docs</span>
+                        <Badge variant="outline">OAuth</Badge>
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">
+                      Notion and Google Docs require API keys configured in{" "}
+                      <a className="text-primary underline-offset-2 hover:underline" href="/settings">
+                        Settings
+                      </a>
+                      .
+                    </p>
+                  </div>
+                )}
+
               </div>
-            </div>
-          </div>
+            </ScrollArea>
+          </aside>
         </div>
       </CardContent>
     </Card>
