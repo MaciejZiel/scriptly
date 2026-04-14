@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+import routers.history as history_router
 import routers.transcript as transcript_router
 from config import get_settings
 from database import Base, SessionLocal, engine
@@ -44,6 +45,7 @@ app.add_middleware(
 )
 
 app.include_router(transcript_router.router)
+app.include_router(history_router.router)
 
 
 @app.exception_handler(KeyError)
