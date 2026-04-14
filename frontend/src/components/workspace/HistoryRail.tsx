@@ -55,7 +55,7 @@ export function HistoryRail({
     <aside className="flex h-full w-[240px] shrink-0 flex-col border-r bg-muted/30">
       <div className="flex min-h-0 flex-1 flex-col p-2">
         <div
-          className="flex min-h-0 flex-1 flex-col rounded-2xl border border-border/50 bg-background/40"
+          className="flex min-h-0 flex-1 flex-col rounded-2xl border border-border bg-background/70 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.04)]"
           ref={historyPanelRef as React.Ref<HTMLDivElement>}
         >
           <div className="flex h-12 shrink-0 items-center gap-2.5 px-4">
