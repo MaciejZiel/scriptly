@@ -11,10 +11,10 @@ import { cn } from "@/lib/utils";
 import type { HistoryItem } from "@/types";
 
 type HistoryRailProps = {
-  guideButtonRef: React.RefObject<HTMLButtonElement>;
+  guideAnchorRef: React.RefObject<HTMLDivElement | null>;
   historyPanelRef: React.RefObject<HTMLDivElement | null>;
-  historyListRef: React.RefObject<HTMLDivElement | null>;
-  settingsButtonRef: React.RefObject<HTMLAnchorElement | null>;
+  historyAnchorRef: React.RefObject<HTMLDivElement | null>;
+  settingsAnchorRef: React.RefObject<HTMLDivElement | null>;
   items: HistoryItem[];
   loading: boolean;
   search: string;
@@ -38,10 +38,10 @@ function sourceAbbr(sourceType: HistoryItem["source_type"]) {
 }
 
 export function HistoryRail({
-  guideButtonRef,
+  guideAnchorRef,
   historyPanelRef,
-  historyListRef,
-  settingsButtonRef,
+  historyAnchorRef,
+  settingsAnchorRef,
   items,
   loading,
   search,
@@ -76,14 +76,18 @@ export function HistoryRail({
         </div>
       </div>
 
-      <div className="section-label mt-2 px-4">Library</div>
+      <div className="mt-2 px-4">
+        <div className="section-label w-fit" ref={historyAnchorRef as React.Ref<HTMLDivElement>}>
+          Library
+        </div>
+      </div>
 
       <div
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
         ref={historyPanelRef as React.Ref<HTMLDivElement>}
       >
         <ScrollArea className="flex-1">
-          <div className="space-y-0.5 px-2 pb-4" ref={historyListRef as React.Ref<HTMLDivElement>}>
+          <div className="space-y-0.5 px-2 pb-4">
             {loading ? (
               <div className="space-y-1 p-2">
                 <Skeleton className="h-8 w-full" />
@@ -164,11 +168,10 @@ export function HistoryRail({
         <Button
           className="h-8 w-full justify-start px-2 text-[11px] font-medium"
           onClick={onOpenGuide}
-          ref={guideButtonRef as React.Ref<HTMLButtonElement>}
           size="sm"
           variant="ghost"
         >
-          <div className="flex items-center gap-2">
+          <div className="inline-flex items-center gap-2" ref={guideAnchorRef as React.Ref<HTMLDivElement>}>
             <Compass size={14} className="opacity-50" />
             Guide
           </div>
@@ -178,10 +181,9 @@ export function HistoryRail({
             buttonVariants({ size: "sm", variant: "ghost" }),
             "h-8 w-full justify-start px-2 text-[11px] font-medium hover:bg-secondary/50",
           )}
-          ref={settingsButtonRef as React.Ref<HTMLAnchorElement>}
           to="/settings"
         >
-          <div className="flex items-center gap-2">
+          <div className="inline-flex items-center gap-2" ref={settingsAnchorRef as React.Ref<HTMLDivElement>}>
             <Settings size={14} className="opacity-50" />
             Settings
           </div>

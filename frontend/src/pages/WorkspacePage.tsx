@@ -57,10 +57,10 @@ export function WorkspacePage() {
   const [deleteCandidateId, setDeleteCandidateId] = useState<number | null>(null);
   const [tourOpenOverride, setTourOpenOverride] = useState(false);
 
-  const guideButtonRef = useRef<HTMLButtonElement>(null);
-  const settingsButtonRef = useRef<HTMLAnchorElement>(null);
+  const guideAnchorRef = useRef<HTMLDivElement>(null);
+  const settingsAnchorRef = useRef<HTMLDivElement>(null);
   const historyPanelRef = useRef<HTMLDivElement>(null);
-  const historyListRef = useRef<HTMLDivElement>(null);
+  const historyAnchorRef = useRef<HTMLDivElement>(null);
   const fetchPanelRef = useRef<HTMLDivElement>(null);
   const workspacePanelRef = useRef<HTMLDivElement>(null);
 
@@ -78,21 +78,21 @@ export function WorkspacePage() {
         title: "Guide is always available",
         description: "Use Guide at the bottom of the sidebar whenever you want to replay the walkthrough.",
         placement: "right",
-        targetRef: guideButtonRef,
+        targetRef: guideAnchorRef,
       },
       {
         id: "settings",
         title: "Settings stay close to the workspace",
         description: "Service keys and environment controls live beside the guide so they are easy to find.",
         placement: "right",
-        targetRef: settingsButtonRef,
+        targetRef: settingsAnchorRef,
       },
       {
         id: "history",
         title: "Your library is the left rail",
         description: "Every processed transcript stays here so you can reopen work without losing context.",
         placement: "right",
-        targetRef: historyListRef,
+        targetRef: historyAnchorRef,
       },
       {
         id: "fetch",
@@ -194,9 +194,9 @@ export function WorkspacePage() {
 
       <div className="flex h-screen overflow-hidden bg-background">
         <HistoryRail
-          guideButtonRef={guideButtonRef}
+          guideAnchorRef={guideAnchorRef}
           historyPanelRef={historyPanelRef}
-          historyListRef={historyListRef}
+          historyAnchorRef={historyAnchorRef}
           items={history.items}
           loading={history.loading}
           onDelete={(id) => setDeleteCandidateId(id)}
@@ -205,7 +205,7 @@ export function WorkspacePage() {
           onSelect={(id) => void history.selectHistoryItem(id)}
           search={history.search}
           selectedId={history.selectedId}
-          settingsButtonRef={settingsButtonRef}
+          settingsAnchorRef={settingsAnchorRef}
         />
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
