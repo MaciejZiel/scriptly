@@ -8,11 +8,13 @@ from utils import is_masked_value, mask_setting_value
 
 DEFAULT_SETTINGS: dict[str, str] = {
     "google_refresh_token": "",
+    "summary_provider": "gemini",
+    "gemini_api_key": "",
     "huggingface_api_key": "",
     "onboarding_shown": "false",
 }
 
-SECRET_SETTING_KEYS = {"google_refresh_token", "huggingface_api_key"}
+SECRET_SETTING_KEYS = {"google_refresh_token", "gemini_api_key", "huggingface_api_key"}
 
 
 def seed_default_settings(db: Session) -> None:

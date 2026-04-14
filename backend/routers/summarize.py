@@ -19,8 +19,16 @@ async def summarize_transcript(payload: SummarizeRequest, db: Session = Depends(
     if record is None:
         raise KeyError(payload.id)
 
-    api_key = get_setting(db, "huggingface_api_key", "")
-    summary = await summarize_text(record.transcript_text, record.language, api_key)
+    provider = get_setting(db, "summary_provider", "gemini")
+    huggingface_api_key = get_setting(db, "huggingface_api_key", "")
+    gemini_api_key = get_setting(db, "gemini_api_key", "")
+    summary = await summarize_text(
+        record.transcript_text,
+        record.language,
+        provider,
+        huggingface_api_key,
+        gemini_api_key,
+    )
     record.summary = summary
     db.commit()
     return SummaryResponse(summary=summary)

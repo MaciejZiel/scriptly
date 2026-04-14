@@ -15,9 +15,9 @@ class Settings(BaseSettings):
         default="facebook/bart-large-cnn",
         alias="HUGGINGFACE_SUMMARIZATION_MODEL",
     )
-    huggingface_api_url: str = Field(
-        default="https://router.huggingface.co/hf-inference/models/facebook/bart-large-cnn",
-        alias="HUGGINGFACE_API_URL",
+    gemini_summarization_model: str = Field(
+        default="gemini-2.5-flash-lite",
+        alias="GEMINI_SUMMARIZATION_MODEL",
     )
     google_client_id: str = Field(default="", alias="GOOGLE_CLIENT_ID")
     google_client_secret: str = Field(default="", alias="GOOGLE_CLIENT_SECRET")

@@ -66,7 +66,9 @@ export function WorkspacePage() {
 
   const selectedItem = history.selectedItem;
   const combinedError = transcript.error ?? history.error ?? settings.error;
-  const summaryEnabled = settings.settings.huggingface_api_key !== "";
+  const summaryEnabled = settings.settings.summary_provider === "huggingface"
+    ? settings.settings.huggingface_api_key !== ""
+    : settings.settings.gemini_api_key !== "";
   const tourOpen = (settings.settings.onboarding_shown === "false" && !tourDismissed) || tourOpenOverride;
   const activeQueueCount = queue.items.filter((item) => item.status === "pending" || item.status === "fetching").length;
   const deleteCandidate = history.items.find((item) => item.id === deleteCandidateId) ?? null;
