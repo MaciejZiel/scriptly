@@ -92,7 +92,7 @@ export function WorkspacePage() {
         title: "Your library is the left rail",
         description: "Every processed transcript stays here so you can reopen work without losing context.",
         placement: "right",
-        targetRef: historyAnchorRef,
+        targetRef: historyPanelRef,
       },
       {
         id: "fetch",
