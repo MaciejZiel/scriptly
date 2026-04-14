@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { fetchTranscriptBatch } from "@/lib/api";
 import { normalizeApiError } from "@/lib/utils";
@@ -16,7 +16,7 @@ export function useQueue() {
   const [items, setItems] = useState<QueueItem[]>([]);
   const [active, setActive] = useState(false);
 
-  async function enqueue(urls: string[]) {
+  const enqueue = useCallback(async (urls: string[]) => {
     const cleanUrls = urls.map((url) => url.trim()).filter(Boolean);
     if (cleanUrls.length === 0) {
       return [];
@@ -83,11 +83,11 @@ export function useQueue() {
 
     setActive(false);
     return results;
-  }
+  }, []);
 
-  function removeItem(id: string) {
+  const removeItem = useCallback((id: string) => {
     setItems((currentItems) => currentItems.filter((item) => item.id !== id));
-  }
+  }, []);
 
   return {
     items,

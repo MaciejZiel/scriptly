@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { getSettings, patchSetting } from "@/lib/api";
 import { normalizeApiError } from "@/lib/utils";
@@ -17,7 +17,7 @@ export function useSettings() {
   const [error, setError] = useState<ApiError | null>(null);
   const [savingKey, setSavingKey] = useState<keyof SettingsMap | null>(null);
 
-  async function refreshSettings() {
+  const refreshSettings = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -27,9 +27,9 @@ export function useSettings() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
-  async function saveSetting(key: keyof SettingsMap, value: string) {
+  const saveSetting = useCallback(async (key: keyof SettingsMap, value: string) => {
     setSavingKey(key);
     setError(null);
     try {
@@ -43,11 +43,11 @@ export function useSettings() {
     } finally {
       setSavingKey(null);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void refreshSettings();
-  }, []);
+  }, [refreshSettings]);
 
   return {
     settings,

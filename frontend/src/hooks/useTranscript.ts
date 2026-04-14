@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { exportTranscript, summarizeTranscript, translateTranscript } from "@/lib/api";
 import { normalizeApiError } from "@/lib/utils";
@@ -18,7 +18,7 @@ export function useTranscript(transcript: TranscriptRecord | null) {
     setError(null);
   }, [transcript]);
 
-  async function translate(direction: "pl_to_en" | "en_to_pl") {
+  const translate = useCallback(async (direction: "pl_to_en" | "en_to_pl") => {
     if (!transcript) {
       return;
     }
@@ -33,9 +33,9 @@ export function useTranscript(transcript: TranscriptRecord | null) {
     } finally {
       setTranslating(false);
     }
-  }
+  }, [transcript]);
 
-  async function summarize() {
+  const summarize = useCallback(async () => {
     if (!transcript) {
       return null;
     }
@@ -53,9 +53,9 @@ export function useTranscript(transcript: TranscriptRecord | null) {
     } finally {
       setSummarizing(false);
     }
-  }
+  }, [transcript]);
 
-  async function runExport(kind: "txt" | "pdf" | "docx" | "notion" | "gdocs") {
+  const runExport = useCallback(async (kind: "txt" | "pdf" | "docx" | "notion" | "gdocs") => {
     if (!transcript) {
       return null;
     }
@@ -70,7 +70,7 @@ export function useTranscript(transcript: TranscriptRecord | null) {
       setError(normalizedError);
       return null;
     }
-  }
+  }, [includeTimestamps, transcript]);
 
   return {
     includeTimestamps,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { deleteHistoryItem, fetchHistory, fetchHistoryItem, updateHistoryItem } from "@/lib/api";
 import type { ApiError, HistoryItem, TranscriptRecord } from "@/types";
@@ -12,20 +12,20 @@ export function useHistory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
 
-  async function loadHistory(nextSearch = search) {
+  const loadHistory = useCallback(async (nextSearch?: string) => {
     setLoading(true);
     setError(null);
     try {
-      const history = await fetchHistory(nextSearch);
+      const history = await fetchHistory(nextSearch ?? search);
       setItems(history);
     } catch (nextError) {
       setError(normalizeApiError(nextError));
     } finally {
       setLoading(false);
     }
-  }
+  }, [search]);
 
-  async function selectHistoryItem(id: number) {
+  const selectHistoryItem = useCallback(async (id: number) => {
     setSelectedId(id);
     setError(null);
     try {
@@ -34,18 +34,18 @@ export function useHistory() {
     } catch (nextError) {
       setError(normalizeApiError(nextError));
     }
-  }
+  }, []);
 
-  async function removeHistoryItem(id: number) {
+  const removeHistoryItem = useCallback(async (id: number) => {
     await deleteHistoryItem(id);
     setItems((currentItems) => currentItems.filter((item) => item.id !== id));
     if (selectedId === id) {
       setSelectedId(null);
       setSelectedItem(null);
     }
-  }
+  }, [selectedId]);
 
-  async function patchHistoryItem(id: number, payload: { label?: string | null; notes?: string | null }) {
+  const patchHistoryItem = useCallback(async (id: number, payload: { label?: string | null; notes?: string | null }) => {
     const item = await updateHistoryItem(id, payload);
     setSelectedItem(item);
     setItems((currentItems) =>
@@ -59,11 +59,11 @@ export function useHistory() {
       ),
     );
     return item;
-  }
+  }, []);
 
   useEffect(() => {
     void loadHistory();
-  }, []);
+  }, [loadHistory]);
 
   return {
     items,
