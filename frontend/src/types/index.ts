@@ -69,9 +69,7 @@ export type TranscriptBatchItem = TranscriptBatchSuccess | TranscriptBatchError;
 
 export type SettingsMap = {
   google_refresh_token: string;
-  summary_provider: string;
   gemini_api_key: string;
-  huggingface_api_key: string;
   onboarding_shown: string;
 };
 

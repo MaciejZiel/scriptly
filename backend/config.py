@@ -11,10 +11,6 @@ class Settings(BaseSettings):
     backend_port: int = Field(default=8000, alias="BACKEND_PORT")
     frontend_url: str = Field(default="http://localhost:5173", alias="FRONTEND_URL")
     database_url: str = Field(default="sqlite:///./scriptly.db", alias="DATABASE_URL")
-    huggingface_summarization_model: str = Field(
-        default="facebook/bart-large-cnn",
-        alias="HUGGINGFACE_SUMMARIZATION_MODEL",
-    )
     gemini_summarization_model: str = Field(
         default="gemini-2.5-flash-lite",
         alias="GEMINI_SUMMARIZATION_MODEL",

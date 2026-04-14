@@ -12,22 +12,19 @@ import { cn } from "@/lib/utils";
 
 type SettingDrafts = {
   gemini_api_key: string;
-  huggingface_api_key: string;
 };
 
 export function SettingsPage() {
   const { settings, loading, error, savingKey, saveSetting } = useSettings();
   const [drafts, setDrafts] = useState<SettingDrafts>({
     gemini_api_key: "",
-    huggingface_api_key: "",
   });
 
   useEffect(() => {
     setDrafts({
       gemini_api_key: "",
-      huggingface_api_key: "",
     });
-  }, [settings.gemini_api_key, settings.huggingface_api_key]);
+  }, [settings.gemini_api_key]);
 
   return (
     <div className="min-h-screen overflow-y-auto bg-background text-foreground">
@@ -56,7 +53,6 @@ export function SettingsPage() {
             <div className="space-y-1">
               {[
                 { label: "Gemini", status: settings.gemini_api_key },
-                { label: "Hugging Face", status: settings.huggingface_api_key },
                 { label: "Google Cloud", status: settings.google_refresh_token },
               ].map((item) => (
                 <div key={item.label} className="flex items-center justify-between rounded border border-border/60 bg-card/50 p-3">
@@ -77,40 +73,13 @@ export function SettingsPage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-foreground/55">AI Analysis Credentials</p>
-                  <Badge variant="outline" className="h-4 border-border/60 text-[8px] text-foreground/55">
-                    {settings.summary_provider === "huggingface" ? "Hugging Face" : "Gemini"}
-                  </Badge>
+                  <Badge variant="outline" className="h-4 border-border/60 text-[8px] text-foreground/55">Gemini</Badge>
                 </div>
                 <div className="space-y-4 rounded border border-border/60 bg-card/50 p-4">
                   <div className="space-y-2">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-foreground/55">Summary Provider</p>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        className="h-8 px-3 text-[10px] font-bold uppercase tracking-wide"
-                        onClick={() => void saveSetting("summary_provider", "gemini")}
-                        type="button"
-                        variant={settings.summary_provider === "gemini" ? "default" : "outline"}
-                      >
-                        Gemini
-                      </Button>
-                      <Button
-                        className="h-8 px-3 text-[10px] font-bold uppercase tracking-wide"
-                        onClick={() => void saveSetting("summary_provider", "huggingface")}
-                        type="button"
-                        variant={settings.summary_provider === "huggingface" ? "default" : "outline"}
-                      >
-                        Hugging Face
-                      </Button>
-                    </div>
-                    <p className="text-[11px] leading-relaxed text-foreground/70">
-                      Gemini is the recommended default for summaries. Hugging Face stays available as an alternative provider.
-                    </p>
-                  </div>
-
-                  <div className="space-y-2 border-t border-border/60 pt-4">
                     <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-foreground/55">Gemini API Key</p>
                     <p className="text-[11px] leading-relaxed text-foreground/70">
-                      Add a Google AI Studio key to use Gemini summaries.
+                      Add a Google AI Studio key to enable Gemini summaries for English transcripts.
                     </p>
                     <div className="flex gap-2">
                       <Input
@@ -131,38 +100,6 @@ export function SettingsPage() {
                         className="h-8 px-4 text-[10px] font-bold uppercase"
                         disabled={loading || savingKey === "gemini_api_key" || !settings.gemini_api_key}
                         onClick={() => void saveSetting("gemini_api_key", "")}
-                        type="button"
-                        variant="outline"
-                      >
-                        Clear
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 border-t border-border/60 pt-4">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-foreground/55">Hugging Face API Key</p>
-                    <p className="text-[11px] leading-relaxed text-foreground/70">
-                      Add a Hugging Face Inference Providers token if you want to use the Hugging Face summary route instead.
-                    </p>
-                    <div className="flex gap-2">
-                      <Input
-                        className="h-8 border-border/50 bg-background font-mono text-[11px]"
-                        onChange={(event) => setDrafts((current) => ({ ...current, huggingface_api_key: event.target.value }))}
-                        placeholder={settings.huggingface_api_key ? `${settings.huggingface_api_key} (saved)` : "hf_..."}
-                        value={drafts.huggingface_api_key}
-                      />
-                      <Button
-                        className="h-8 px-4 text-[10px] font-bold uppercase"
-                        disabled={loading || savingKey === "huggingface_api_key"}
-                        onClick={() => void saveSetting("huggingface_api_key", drafts.huggingface_api_key)}
-                        type="button"
-                      >
-                        {savingKey === "huggingface_api_key" ? "Saving..." : "Update"}
-                      </Button>
-                      <Button
-                        className="h-8 px-4 text-[10px] font-bold uppercase"
-                        disabled={loading || savingKey === "huggingface_api_key" || !settings.huggingface_api_key}
-                        onClick={() => void saveSetting("huggingface_api_key", "")}
                         type="button"
                         variant="outline"
                       >
@@ -211,7 +148,7 @@ export function SettingsPage() {
                 Scriptly keeps transcripts local and exposes Google Docs as the only optional cloud export.
               </div>
               <div className="rounded border border-border/60 bg-card/40 p-4 text-[11px] text-foreground/75">
-                Default summary providers: `gemini-2.5-flash-lite` for Gemini and `facebook/bart-large-cnn` for Hugging Face.
+                Default summary model: `gemini-2.5-flash-lite`.
               </div>
             </div>
           </div>
