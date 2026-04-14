@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { OnboardingTour, type TourStep } from "@/components/OnboardingTour";
 import { ComposerCard } from "@/components/workspace/ComposerCard";
+import { DeleteHistoryDialog } from "@/components/workspace/DeleteHistoryDialog";
 import { EmptyWorkspace } from "@/components/workspace/EmptyWorkspace";
 import { HistoryRail } from "@/components/workspace/HistoryRail";
 import { QueueRibbon } from "@/components/workspace/QueueRibbon";
@@ -53,7 +54,10 @@ export function WorkspacePage() {
   const [notesDraft, setNotesDraft] = useState("");
   const [transcriptSearch, setTranscriptSearch] = useState("");
   const [tourDismissed, setTourDismissed] = useState(false);
+  const [deleteCandidateId, setDeleteCandidateId] = useState<number | null>(null);
+  const [tourOpenOverride, setTourOpenOverride] = useState(false);
 
+  const guideButtonRef = useRef<HTMLButtonElement>(null);
   const settingsButtonRef = useRef<HTMLAnchorElement>(null);
   const historyPanelRef = useRef<HTMLDivElement>(null);
   const fetchPanelRef = useRef<HTMLDivElement>(null);
@@ -62,15 +66,23 @@ export function WorkspacePage() {
   const selectedItem = history.selectedItem;
   const combinedError = transcript.error ?? history.error ?? settings.error;
   const summaryEnabled = settings.settings.huggingface_api_key !== "";
-  const tourOpen = settings.settings.onboarding_shown === "false" && !tourDismissed;
+  const tourOpen = (settings.settings.onboarding_shown === "false" && !tourDismissed) || tourOpenOverride;
   const activeQueueCount = queue.items.filter((item) => item.status === "pending" || item.status === "fetching").length;
+  const deleteCandidate = history.items.find((item) => item.id === deleteCandidateId) ?? null;
 
   const tourSteps = useMemo<TourStep[]>(
     () => [
       {
+        id: "guide",
+        title: "Guide is always available",
+        description: "Use Guide at the bottom of the sidebar whenever you want to replay the walkthrough.",
+        placement: "top",
+        targetRef: guideButtonRef,
+      },
+      {
         id: "settings",
         title: "Settings stay close to the workspace",
-        description: "Service keys, theme controls, and the guided tour live in one predictable place at the bottom of the sidebar.",
+        description: "Service keys and environment controls live beside the guide so they are easy to find.",
         placement: "top",
         targetRef: settingsButtonRef,
       },
@@ -133,11 +145,26 @@ export function WorkspacePage() {
 
   async function completeTour() {
     setTourDismissed(true);
+    setTourOpenOverride(false);
     try {
       await settings.saveSetting("onboarding_shown", "true");
     } catch {
       return;
     }
+  }
+
+  async function openGuide() {
+    setTourDismissed(false);
+    setTourOpenOverride(true);
+  }
+
+  async function confirmDeleteHistoryItem() {
+    if (deleteCandidateId === null) {
+      return;
+    }
+
+    await history.removeHistoryItem(deleteCandidateId);
+    setDeleteCandidateId(null);
   }
 
   async function handleExport(kind: ExportKind) {
@@ -157,13 +184,21 @@ export function WorkspacePage() {
   return (
     <TooltipProvider delayDuration={120}>
       <OnboardingTour onComplete={completeTour} open={tourOpen} steps={tourSteps} />
+      <DeleteHistoryDialog
+        itemTitle={deleteCandidate?.title ?? "this transcript"}
+        onCancel={() => setDeleteCandidateId(null)}
+        onConfirm={() => void confirmDeleteHistoryItem()}
+        open={deleteCandidate !== null}
+      />
 
       <div className="flex h-screen overflow-hidden bg-background">
         <HistoryRail
+          guideButtonRef={guideButtonRef}
           historyPanelRef={historyPanelRef}
           items={history.items}
           loading={history.loading}
-          onDelete={(id) => void history.removeHistoryItem(id)}
+          onDelete={(id) => setDeleteCandidateId(id)}
+          onOpenGuide={() => void openGuide()}
           onSearchChange={history.setSearch}
           onSelect={(id) => void history.selectHistoryItem(id)}
           search={history.search}

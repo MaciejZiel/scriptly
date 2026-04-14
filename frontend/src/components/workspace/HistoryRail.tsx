@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { FileText, Search, Settings, Trash2 } from "lucide-react";
+import { Compass, FileText, Search, Settings, Trash2 } from "lucide-react";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -11,12 +11,14 @@ import { cn } from "@/lib/utils";
 import type { HistoryItem } from "@/types";
 
 type HistoryRailProps = {
+  guideButtonRef: React.RefObject<HTMLButtonElement>;
   historyPanelRef: React.RefObject<HTMLDivElement | null>;
   settingsButtonRef: React.RefObject<HTMLAnchorElement | null>;
   items: HistoryItem[];
   loading: boolean;
   search: string;
   selectedId: number | null;
+  onOpenGuide: () => void;
   onSearchChange: (value: string) => void;
   onSelect: (id: number) => void;
   onDelete: (id: number) => void;
@@ -35,12 +37,14 @@ function sourceAbbr(sourceType: HistoryItem["source_type"]) {
 }
 
 export function HistoryRail({
+  guideButtonRef,
   historyPanelRef,
   settingsButtonRef,
   items,
   loading,
   search,
   selectedId,
+  onOpenGuide,
   onSearchChange,
   onSelect,
   onDelete,
@@ -155,6 +159,18 @@ export function HistoryRail({
       </div>
 
       <div className="mt-auto space-y-1 border-t border-border/40 p-2">
+        <Button
+          className="h-8 w-full justify-start px-2 text-[11px] font-medium"
+          onClick={onOpenGuide}
+          ref={guideButtonRef as React.Ref<HTMLButtonElement>}
+          size="sm"
+          variant="ghost"
+        >
+          <div className="flex items-center gap-2">
+            <Compass size={14} className="opacity-50" />
+            Guide
+          </div>
+        </Button>
         <Link
           className={cn(
             buttonVariants({ size: "sm", variant: "ghost" }),
