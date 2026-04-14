@@ -144,6 +144,17 @@ export function WorkspacePage() {
     }
   }
 
+  function handleRemoveUrlField(index: number) {
+    setUrlInputs((current) => {
+      if (current.length <= 1) {
+        return [""];
+      }
+
+      const next = current.filter((_, currentIndex) => currentIndex !== index);
+      return next.length > 0 ? next : [""];
+    });
+  }
+
   async function completeTour() {
     setTourDismissed(true);
     setTourOpenOverride(false);
@@ -255,6 +266,7 @@ export function WorkspacePage() {
                   onChangeUrl={(index, value) =>
                     setUrlInputs((cur) => cur.map((u, i) => (i === index ? value : u)))
                   }
+                  onRemoveField={handleRemoveUrlField}
                   onFilesSelected={(files) => {
                     if (!files) return;
                     setSelectedFiles((cur) => [...cur, ...Array.from(files)]);

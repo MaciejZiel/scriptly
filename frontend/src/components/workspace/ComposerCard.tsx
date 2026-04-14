@@ -10,6 +10,7 @@ type ComposerCardProps = {
   selectedFiles: File[];
   onChangeUrl: (index: number, value: string) => void;
   onAddField: () => void;
+  onRemoveField: (index: number) => void;
   onFilesSelected: (files: FileList | null) => void;
   onRemoveFile: (fileSignature: string) => void;
   onSubmit: (event: FormEvent) => void;
@@ -31,6 +32,7 @@ export function ComposerCard({
   selectedFiles,
   onAddField,
   onChangeUrl,
+  onRemoveField,
   onFilesSelected,
   onRemoveFile,
   onSubmit,
@@ -60,14 +62,26 @@ export function ComposerCard({
             {urlInputs.map((url, index) => (
               <div className="relative group" key={index}>
                 <Input
-                  className="h-8 bg-muted/20 border-border/50 pl-3 pr-8 text-xs focus-visible:ring-1"
+                  className="h-8 bg-muted/20 border-border/50 pl-3 pr-14 text-xs focus-visible:ring-1"
                   onChange={(event) => onChangeUrl(index, event.target.value)}
                   placeholder="Paste YouTube URL..."
                   value={url}
                 />
-                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/30">
+                <div className="absolute right-8 top-1/2 -translate-y-1/2 text-muted-foreground/30">
                   <Link2 size={12} />
                 </div>
+                {urlInputs.length > 1 ? (
+                  <Button
+                    aria-label={`Remove URL field ${index + 1}`}
+                    className="absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 text-muted-foreground/50 hover:text-destructive"
+                    onClick={() => onRemoveField(index)}
+                    size="icon"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <X size={11} />
+                  </Button>
+                ) : null}
               </div>
             ))}
           </div>
