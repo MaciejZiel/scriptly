@@ -13,4 +13,7 @@ export default defineConfig({
     port: 5173,
     host: "localhost",
   },
+  test: {
+    environment: "node",
+  },
 });
