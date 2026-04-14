@@ -16,6 +16,8 @@ router = APIRouter(prefix="/history", tags=["history"])
 def _to_history_list_item(record: TranscriptRecord) -> HistoryListItem:
     return HistoryListItem(
         id=record.id,
+        source_type=record.source_type,
+        original_filename=record.original_filename,
         title=record.title,
         channel=record.channel,
         duration=record.duration,
@@ -30,6 +32,8 @@ def _to_history_detail(record: TranscriptRecord) -> HistoryDetailResponse:
     return HistoryDetailResponse(
         id=record.id,
         url=record.url,
+        source_type=record.source_type,
+        original_filename=record.original_filename,
         video_id=record.video_id,
         title=record.title,
         channel=record.channel,

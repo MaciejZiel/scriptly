@@ -13,6 +13,8 @@ class TranscriptRecord(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     url: Mapped[str] = mapped_column(Text, nullable=False)
+    source_type: Mapped[str] = mapped_column(String(16), nullable=False, default="youtube")
+    original_filename: Mapped[str | None] = mapped_column(Text, nullable=True)
     video_id: Mapped[str] = mapped_column(String(32), nullable=False, unique=True, index=True)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     channel: Mapped[str] = mapped_column(Text, nullable=False, default="")

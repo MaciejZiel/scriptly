@@ -27,6 +27,8 @@ class TranscriptSuccessResponse(BaseModel):
     id: int
     status: Literal["success"]
     url: str
+    source_type: str
+    original_filename: str | None = None
     title: str
     channel: str
     transcript_text: str
@@ -52,6 +54,8 @@ class HistoryListItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    source_type: str
+    original_filename: str | None = None
     title: str
     channel: str
     duration: int | None = None
@@ -64,6 +68,8 @@ class HistoryListItem(BaseModel):
 class HistoryDetailResponse(BaseModel):
     id: int
     url: str
+    source_type: str
+    original_filename: str | None = None
     video_id: str
     title: str
     channel: str

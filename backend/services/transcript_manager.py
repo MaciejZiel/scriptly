@@ -24,6 +24,8 @@ async def fetch_remote_transcript_payload(url: str) -> dict[str, object]:
 
     return {
         "url": url,
+        "source_type": "youtube",
+        "original_filename": None,
         "video_id": video_id,
         "title": str(metadata["title"]),
         "channel": str(metadata["channel"]),
@@ -42,6 +44,8 @@ def upsert_transcript_record(db: Session, payload: dict[str, object]) -> Transcr
     if existing is None:
         record = TranscriptRecord(
             url=str(payload["url"]),
+            source_type=str(payload.get("source_type", "youtube")),
+            original_filename=payload.get("original_filename"),
             video_id=str(payload["video_id"]),
             title=str(payload["title"]),
             channel=str(payload["channel"]),
@@ -59,6 +63,8 @@ def upsert_transcript_record(db: Session, payload: dict[str, object]) -> Transcr
 
     transcript_changed = existing.transcript_text != payload["transcript_text"]
     existing.url = str(payload["url"])
+    existing.source_type = str(payload.get("source_type", existing.source_type))
+    existing.original_filename = payload.get("original_filename") or existing.original_filename
     existing.title = str(payload["title"])
     existing.channel = str(payload["channel"])
     existing.thumbnail_blob = payload.get("thumbnail_blob") or existing.thumbnail_blob
@@ -80,6 +86,8 @@ def build_success_response(record: TranscriptRecord) -> dict[str, object]:
         "id": record.id,
         "status": "success",
         "url": record.url,
+        "source_type": record.source_type,
+        "original_filename": record.original_filename,
         "title": record.title,
         "channel": record.channel,
         "transcript_text": record.transcript_text,
