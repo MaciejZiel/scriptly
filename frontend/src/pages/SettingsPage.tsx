@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { KeyRound, Rocket, Sparkles, WandSparkles } from "lucide-react";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
 import { useSettings } from "@/hooks/useSettings";
 
 type SettingDrafts = {
@@ -26,92 +32,133 @@ export function SettingsPage() {
 
   return (
     <div className="min-h-screen px-4 py-4 sm:px-6">
-      <div className="mx-auto max-w-5xl space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[1.75rem] border border-white/10 bg-[var(--panel)] p-6 shadow-panel backdrop-blur">
-          <div>
-            <p className="text-xs uppercase tracking-[0.3em] text-amber-300">Configuration</p>
-            <h1 className="mt-2 text-3xl font-semibold">Settings</h1>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <ThemeToggle />
-            <Link
-              className="rounded-full border border-white/10 px-4 py-2 text-sm transition hover:bg-white/5"
-              to="/"
-            >
-              Back to workspace
-            </Link>
-          </div>
-        </div>
+      <div className="mx-auto max-w-6xl space-y-5">
+        <Card className="surface-panel overflow-hidden border-white/10">
+          <CardContent className="grid gap-0 p-0 lg:grid-cols-[1.1fr_0.9fr]">
+            <div className="relative overflow-hidden px-7 py-8 sm:px-8">
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,var(--hero-glow),transparent_52%)]" />
+              <div className="relative">
+                <Badge variant="secondary">Configuration</Badge>
+                <h1 className="display-title mt-5 text-5xl leading-none">Tune the workspace, not the clutter.</h1>
+                <p className="mt-5 max-w-xl text-sm leading-7 text-muted-foreground">
+                  Hook in the services you actually want, keep the UI aligned with your theme and reopen the guided tour whenever you need a quick refresher.
+                </p>
+              </div>
+            </div>
+
+            <div className="border-t border-white/10 px-6 py-6 lg:border-l lg:border-t-0">
+              <div className="flex flex-wrap gap-2">
+                <ThemeToggle />
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/">Back to workspace</Link>
+                </Button>
+              </div>
+              <div className="mt-6 rounded-[1.5rem] border border-white/10 bg-background/50 p-4">
+                <p className="text-sm font-semibold">Current state</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Badge variant={settings.huggingface_api_key ? "default" : "outline"}>Hugging Face</Badge>
+                  <Badge variant={settings.notion_api_key ? "default" : "outline"}>Notion</Badge>
+                  <Badge variant={settings.google_refresh_token ? "default" : "outline"}>Google Docs</Badge>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
         <ErrorDisplay error={error} />
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          <section className="rounded-[1.75rem] border border-white/10 bg-[var(--panel)] p-6 shadow-panel backdrop-blur">
-            <h2 className="text-xl font-semibold">Hugging Face</h2>
-            <p className="mt-2 text-sm leading-7 text-[var(--muted)]">
-              Add an API key to enable transcript summarization. Summary is currently available only for English transcripts.
-            </p>
-            <input
-              className="mt-5 w-full rounded-2xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none placeholder:text-[var(--muted)]"
-              onChange={(event) => setDrafts((currentDrafts) => ({ ...currentDrafts, huggingface_api_key: event.target.value }))}
-              placeholder="hf_..."
-              value={drafts.huggingface_api_key}
-            />
-            <button
-              className="mt-4 rounded-full bg-amber-500 px-5 py-3 text-sm font-medium text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
-              disabled={loading || savingKey === "huggingface_api_key"}
-              onClick={() => void saveSetting("huggingface_api_key", drafts.huggingface_api_key)}
-              type="button"
-            >
-              {savingKey === "huggingface_api_key" ? "Saving..." : "Save Hugging Face key"}
-            </button>
-          </section>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Card className="surface-panel border-white/10">
+            <CardContent className="space-y-4 p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold">Hugging Face</p>
+                  <p className="mt-1 text-sm leading-7 text-muted-foreground">
+                    Add an API key to unlock transcript summaries. Summary stays limited to English transcripts in this version.
+                  </p>
+                </div>
+                <Sparkles className="text-primary" size={18} />
+              </div>
+              <Input
+                onChange={(event) => setDrafts((currentDrafts) => ({ ...currentDrafts, huggingface_api_key: event.target.value }))}
+                placeholder="hf_..."
+                value={drafts.huggingface_api_key}
+              />
+              <Button
+                disabled={loading || savingKey === "huggingface_api_key"}
+                onClick={() => void saveSetting("huggingface_api_key", drafts.huggingface_api_key)}
+                type="button"
+              >
+                {savingKey === "huggingface_api_key" ? "Saving..." : "Save Hugging Face key"}
+              </Button>
+            </CardContent>
+          </Card>
 
-          <section className="rounded-[1.75rem] border border-white/10 bg-[var(--panel)] p-6 shadow-panel backdrop-blur">
-            <h2 className="text-xl font-semibold">Notion</h2>
-            <p className="mt-2 text-sm leading-7 text-[var(--muted)]">
-              Add a Notion integration token to export transcripts into a new workspace page.
-            </p>
-            <input
-              className="mt-5 w-full rounded-2xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none placeholder:text-[var(--muted)]"
-              onChange={(event) => setDrafts((currentDrafts) => ({ ...currentDrafts, notion_api_key: event.target.value }))}
-              placeholder="secret_..."
-              value={drafts.notion_api_key}
-            />
-            <button
-              className="mt-4 rounded-full bg-amber-500 px-5 py-3 text-sm font-medium text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
-              disabled={loading || savingKey === "notion_api_key"}
-              onClick={() => void saveSetting("notion_api_key", drafts.notion_api_key)}
-              type="button"
-            >
-              {savingKey === "notion_api_key" ? "Saving..." : "Save Notion key"}
-            </button>
-          </section>
+          <Card className="surface-panel border-white/10">
+            <CardContent className="space-y-4 p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold">Notion</p>
+                  <p className="mt-1 text-sm leading-7 text-muted-foreground">
+                    Use a Notion integration token to create a fresh page directly from the export rail.
+                  </p>
+                </div>
+                <KeyRound className="text-primary" size={18} />
+              </div>
+              <Input
+                onChange={(event) => setDrafts((currentDrafts) => ({ ...currentDrafts, notion_api_key: event.target.value }))}
+                placeholder="secret_..."
+                value={drafts.notion_api_key}
+              />
+              <Button
+                disabled={loading || savingKey === "notion_api_key"}
+                onClick={() => void saveSetting("notion_api_key", drafts.notion_api_key)}
+                type="button"
+              >
+                {savingKey === "notion_api_key" ? "Saving..." : "Save Notion key"}
+              </Button>
+            </CardContent>
+          </Card>
 
-          <section className="rounded-[1.75rem] border border-white/10 bg-[var(--panel)] p-6 shadow-panel backdrop-blur">
-            <h2 className="text-xl font-semibold">Google Docs</h2>
-            <p className="mt-2 text-sm leading-7 text-[var(--muted)]">
-              Export uses a Google Cloud OAuth client configured in <code>backend/.env</code>. The backend stores only the refresh token and reuses it on later exports.
-            </p>
-            <div className="mt-5 rounded-2xl border border-white/10 bg-black/20 p-4 text-sm text-[var(--muted)]">
-              Status: {settings.google_refresh_token ? "Connected" : "Not connected yet"}
-            </div>
-          </section>
+          <Card className="surface-panel border-white/10">
+            <CardContent className="space-y-4 p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold">Google Docs</p>
+                  <p className="mt-1 text-sm leading-7 text-muted-foreground">
+                    Export uses a Google Cloud OAuth client configured in <code>backend/.env</code>. After the first auth flow only the refresh token is kept.
+                  </p>
+                </div>
+                <Rocket className="text-primary" size={18} />
+              </div>
+              <Separator />
+              <div className="rounded-[1.5rem] border border-white/10 bg-background/50 p-4 text-sm text-muted-foreground">
+                Status: {settings.google_refresh_token ? "Connected and reusable" : "Not connected yet"}
+              </div>
+            </CardContent>
+          </Card>
 
-          <section className="rounded-[1.75rem] border border-white/10 bg-[var(--panel)] p-6 shadow-panel backdrop-blur">
-            <h2 className="text-xl font-semibold">Tutorial</h2>
-            <p className="mt-2 text-sm leading-7 text-[var(--muted)]">
-              Show the onboarding overlay again on the next visit to the workspace.
-            </p>
-            <button
-              className="mt-4 rounded-full border border-white/10 px-5 py-3 text-sm transition hover:bg-white/5 disabled:opacity-50"
-              disabled={savingKey === "onboarding_shown"}
-              onClick={() => void saveSetting("onboarding_shown", "false")}
-              type="button"
-            >
-              {savingKey === "onboarding_shown" ? "Saving..." : "Show tutorial again"}
-            </button>
-          </section>
+          <Card className="surface-panel border-white/10">
+            <CardContent className="space-y-4 p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold">Guided tour</p>
+                  <p className="mt-1 text-sm leading-7 text-muted-foreground">
+                    Bring back the anchored onboarding coachmarks on the workspace the next time you open it.
+                  </p>
+                </div>
+                <WandSparkles className="text-primary" size={18} />
+              </div>
+              <Button
+                disabled={savingKey === "onboarding_shown"}
+                onClick={() => void saveSetting("onboarding_shown", "false")}
+                type="button"
+                variant="outline"
+              >
+                {savingKey === "onboarding_shown" ? "Saving..." : "Show guided tour again"}
+              </Button>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>
