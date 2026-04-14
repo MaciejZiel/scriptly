@@ -60,32 +60,29 @@ export function HistoryRail({
         <span className="text-sm font-bold tracking-tight">Scriptly</span>
       </div>
 
-      <div className="px-3 pb-2">
-        <div className="group relative">
-          <Search
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/50"
-            size={12}
-          />
-          <Input
-            className="h-8 border-border/50 bg-background pl-8 text-xs focus-visible:ring-1 focus-visible:ring-ring"
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search..."
-            type="search"
-            value={search}
-          />
+      <div className="flex min-h-0 flex-1 flex-col" ref={historyPanelRef as React.Ref<HTMLDivElement>}>
+        <div className="px-3 pb-2">
+          <div className="group relative">
+            <Search
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/50"
+              size={12}
+            />
+            <Input
+              className="h-8 border-border/50 bg-background pl-8 text-xs focus-visible:ring-1 focus-visible:ring-ring"
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Search..."
+              type="search"
+              value={search}
+            />
+          </div>
         </div>
-      </div>
 
-      <div className="mt-2 px-4">
-        <div className="section-label w-fit leading-none" ref={historyAnchorRef as React.Ref<HTMLDivElement>}>
-          Library
+        <div className="mt-2 px-4">
+          <div className="section-label w-fit leading-none" ref={historyAnchorRef as React.Ref<HTMLDivElement>}>
+            Library
+          </div>
         </div>
-      </div>
 
-      <div
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
-        ref={historyPanelRef as React.Ref<HTMLDivElement>}
-      >
         <ScrollArea className="flex-1">
           <div className="space-y-0.5 px-2 pb-4">
             {loading ? (
