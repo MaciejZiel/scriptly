@@ -1,0 +1,60 @@
+import { useEffect, useState } from "react";
+
+import { getSettings, patchSetting } from "@/lib/api";
+import { normalizeApiError } from "@/lib/utils";
+import type { ApiError, SettingsMap } from "@/types";
+
+const DEFAULT_SETTINGS: SettingsMap = {
+  google_refresh_token: "",
+  huggingface_api_key: "",
+  notion_api_key: "",
+  onboarding_shown: "false",
+};
+
+export function useSettings() {
+  const [settings, setSettings] = useState<SettingsMap>(DEFAULT_SETTINGS);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [savingKey, setSavingKey] = useState<keyof SettingsMap | null>(null);
+
+  async function refreshSettings() {
+    setLoading(true);
+    setError(null);
+    try {
+      setSettings(await getSettings());
+    } catch (nextError) {
+      setError(normalizeApiError(nextError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveSetting(key: keyof SettingsMap, value: string) {
+    setSavingKey(key);
+    setError(null);
+    try {
+      const updatedSettings = await patchSetting(key, value);
+      setSettings(updatedSettings);
+      return updatedSettings;
+    } catch (nextError) {
+      const normalizedError = normalizeApiError(nextError);
+      setError(normalizedError);
+      throw normalizedError;
+    } finally {
+      setSavingKey(null);
+    }
+  }
+
+  useEffect(() => {
+    void refreshSettings();
+  }, []);
+
+  return {
+    settings,
+    loading,
+    error,
+    savingKey,
+    refreshSettings,
+    saveSetting,
+  };
+}
