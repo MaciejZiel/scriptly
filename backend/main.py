@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 import routers.history as history_router
 import routers.transcript as transcript_router
+import routers.translate as translate_router
 from config import get_settings
 from database import Base, SessionLocal, engine
 from error_handlers import register_exception_handlers
@@ -46,6 +47,7 @@ app.add_middleware(
 
 app.include_router(transcript_router.router)
 app.include_router(history_router.router)
+app.include_router(translate_router.router)
 
 
 @app.exception_handler(KeyError)
