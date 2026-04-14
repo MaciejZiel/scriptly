@@ -97,6 +97,12 @@ export function OnboardingTour({
       return;
     }
 
+    currentStep.targetRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+      inline: "center",
+    });
+
     function updateRect() {
       setTargetRect(getRect(currentStep.targetRef.current));
     }
