@@ -1,0 +1,63 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from datetime import datetime
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+import routers.transcript as transcript_router
+from config import get_settings
+from database import Base, SessionLocal, engine
+from error_handlers import register_exception_handlers
+from schemas import HealthResponse
+from settings_service import seed_default_settings
+
+
+load_dotenv()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        seed_default_settings(db)
+    finally:
+        db.close()
+    yield
+
+
+app = FastAPI(title="Scriptly API", version="0.1.0", lifespan=lifespan)
+register_exception_handlers(app)
+
+settings_config = get_settings()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[settings_config.frontend_url],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(transcript_router.router)
+
+
+@app.exception_handler(KeyError)
+async def handle_not_found(_: Request, exc: KeyError) -> JSONResponse:
+    return JSONResponse(
+        status_code=404,
+        content={
+            "error_type": "NotFoundError",
+            "message": "The requested resource was not found.",
+            "details": str(exc),
+        },
+    )
+
+
+@app.get("/health", response_model=HealthResponse)
+async def healthcheck() -> HealthResponse:
+    return HealthResponse(status="ok", timestamp=datetime.utcnow())
