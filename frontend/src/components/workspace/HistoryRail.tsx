@@ -53,112 +53,117 @@ export function HistoryRail({
 }: HistoryRailProps) {
   return (
     <aside className="flex h-full w-[240px] shrink-0 flex-col border-r bg-muted/30">
-      <div className="flex h-12 shrink-0 items-center gap-2.5 px-4">
-        <div className="flex h-5 w-5 items-center justify-center rounded bg-primary text-primary-foreground">
-          <FileText size={12} />
-        </div>
-        <span className="text-sm font-bold tracking-tight">Scriptly</span>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col" ref={historyPanelRef as React.Ref<HTMLDivElement>}>
-        <div className="px-3 pb-2">
-          <div className="group relative">
-            <Search
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/50"
-              size={12}
-            />
-            <Input
-              className="h-8 border-border/50 bg-background pl-8 text-xs focus-visible:ring-1 focus-visible:ring-ring"
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search..."
-              type="search"
-              value={search}
-            />
+      <div className="flex min-h-0 flex-1 flex-col p-2">
+        <div
+          className="flex min-h-0 flex-1 flex-col rounded-2xl border border-border/50 bg-background/40"
+          ref={historyPanelRef as React.Ref<HTMLDivElement>}
+        >
+          <div className="flex h-12 shrink-0 items-center gap-2.5 px-4">
+            <div className="flex h-5 w-5 items-center justify-center rounded bg-primary text-primary-foreground">
+              <FileText size={12} />
+            </div>
+            <span className="text-sm font-bold tracking-tight">Scriptly</span>
           </div>
-        </div>
 
-        <div className="mt-2 px-4">
-          <div className="section-label w-fit leading-none" ref={historyAnchorRef as React.Ref<HTMLDivElement>}>
-            Library
+          <div className="px-3 pb-2">
+            <div className="group relative">
+              <Search
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/50"
+                size={12}
+              />
+              <Input
+                className="h-8 border-border/50 bg-background pl-8 text-xs focus-visible:ring-1 focus-visible:ring-ring"
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="Search..."
+                type="search"
+                value={search}
+              />
+            </div>
           </div>
-        </div>
 
-        <ScrollArea className="flex-1">
-          <div className="space-y-0.5 px-2 pb-4">
-            {loading ? (
-              <div className="space-y-1 p-2">
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-full" />
-              </div>
-            ) : null}
+          <div className="mt-2 px-4">
+            <div className="section-label w-fit leading-none" ref={historyAnchorRef as React.Ref<HTMLDivElement>}>
+              Library
+            </div>
+          </div>
 
-            {!loading && items.length === 0 ? (
-              <div className="px-3 py-4 text-[11px] italic text-muted-foreground/60">
-                No entries found.
-              </div>
-            ) : null}
-
-            {items.map((item) => (
-              <div
-                className={cn(
-                  "group grid w-full min-w-0 grid-cols-[20px,1fr,28px] items-center gap-2 rounded px-2 py-1.5 transition-colors",
-                  selectedId === item.id
-                    ? "bg-secondary shadow-sm"
-                    : "hover:bg-secondary/50",
-                )}
-                key={item.id}
-              >
-                <div className="h-5 w-5 shrink-0 overflow-hidden rounded-sm bg-muted-foreground/10">
-                  {item.thumbnail_base64 ? (
-                    <img
-                      alt=""
-                      className="h-full w-full object-cover grayscale"
-                      src={`data:image/jpeg;base64,${item.thumbnail_base64}`}
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center font-mono text-[8px] font-bold">
-                      {sourceAbbr(item.source_type)}
-                    </div>
-                  )}
+          <ScrollArea className="flex-1">
+            <div className="space-y-0.5 px-2 pb-4">
+              {loading ? (
+                <div className="space-y-1 p-2">
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
                 </div>
+              ) : null}
 
-                <button
-                  className={cn(
-                    "min-w-0 overflow-hidden text-left",
-                    selectedId === item.id ? "text-secondary-foreground" : "text-muted-foreground group-hover:text-foreground",
-                  )}
-                  onClick={() => onSelect(item.id)}
-                  type="button"
-                >
-                  <span
-                    className="block overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-medium leading-tight"
-                    title={item.title}
-                  >
-                    {item.title}
-                  </span>
-                </button>
+              {!loading && items.length === 0 ? (
+                <div className="px-3 py-4 text-[11px] italic text-muted-foreground/60">
+                  No entries found.
+                </div>
+              ) : null}
 
-                <Button
-                  aria-label={`Delete ${item.title}`}
+              {items.map((item) => (
+                <div
                   className={cn(
-                    "h-7 w-7 shrink-0 opacity-100",
+                    "group grid w-full min-w-0 grid-cols-[20px,1fr,28px] items-center gap-2 rounded px-2 py-1.5 transition-colors",
                     selectedId === item.id
-                      ? "text-secondary-foreground hover:bg-destructive hover:text-destructive-foreground"
-                      : "text-muted-foreground/70 hover:bg-destructive hover:text-destructive-foreground",
+                      ? "bg-secondary shadow-sm"
+                      : "hover:bg-secondary/50",
                   )}
-                  onClick={() => onDelete(item.id)}
-                  size="icon"
-                  title="Delete"
-                  type="button"
-                  variant="ghost"
+                  key={item.id}
                 >
-                  <Trash2 size={12} />
-                </Button>
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
+                  <div className="h-5 w-5 shrink-0 overflow-hidden rounded-sm bg-muted-foreground/10">
+                    {item.thumbnail_base64 ? (
+                      <img
+                        alt=""
+                        className="h-full w-full object-cover grayscale"
+                        src={`data:image/jpeg;base64,${item.thumbnail_base64}`}
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center font-mono text-[8px] font-bold">
+                        {sourceAbbr(item.source_type)}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    className={cn(
+                      "min-w-0 overflow-hidden text-left",
+                      selectedId === item.id ? "text-secondary-foreground" : "text-muted-foreground group-hover:text-foreground",
+                    )}
+                    onClick={() => onSelect(item.id)}
+                    type="button"
+                  >
+                    <span
+                      className="block overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-medium leading-tight"
+                      title={item.title}
+                    >
+                      {item.title}
+                    </span>
+                  </button>
+
+                  <Button
+                    aria-label={`Delete ${item.title}`}
+                    className={cn(
+                      "h-7 w-7 shrink-0 opacity-100",
+                      selectedId === item.id
+                        ? "text-secondary-foreground hover:bg-destructive hover:text-destructive-foreground"
+                        : "text-muted-foreground/70 hover:bg-destructive hover:text-destructive-foreground",
+                    )}
+                    onClick={() => onDelete(item.id)}
+                    size="icon"
+                    title="Delete"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Trash2 size={12} />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </ScrollArea>
+        </div>
       </div>
 
       <div className="mt-auto space-y-1 border-t border-border/40 p-2">
