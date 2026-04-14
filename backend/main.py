@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 import routers.history as history_router
+import routers.settings as settings_router
 import routers.summarize as summarize_router
 import routers.transcript as transcript_router
 import routers.translate as translate_router
@@ -50,6 +51,7 @@ app.include_router(transcript_router.router)
 app.include_router(history_router.router)
 app.include_router(translate_router.router)
 app.include_router(summarize_router.router)
+app.include_router(settings_router.router)
 
 
 @app.exception_handler(KeyError)
