@@ -1,12 +1,13 @@
 import { useCallback, useState } from "react";
 
-import { fetchTranscriptBatch } from "@/lib/api";
+import { fetchTranscriptBatch, uploadTranscriptFiles } from "@/lib/api";
 import { normalizeApiError } from "@/lib/utils";
 import type { ApiError, TranscriptBatchError, TranscriptBatchSuccess } from "@/types";
 
 export type QueueItem = {
   id: string;
-  url: string;
+  label: string;
+  source_type: "url" | "file";
   status: "pending" | "fetching" | "done" | "error";
   error?: ApiError | null;
   result?: TranscriptBatchSuccess | null;
@@ -24,7 +25,8 @@ export function useQueue() {
 
     const freshItems = cleanUrls.map<QueueItem>((url) => ({
       id: `${url}-${crypto.randomUUID()}`,
-      url,
+      label: url,
+      source_type: "url",
       status: "pending",
       error: null,
       result: null,
@@ -43,7 +45,77 @@ export function useQueue() {
       );
 
       try {
-        const response = await fetchTranscriptBatch([item.url]);
+        const response = await fetchTranscriptBatch([item.label]);
+        const firstResult = response[0];
+
+        if (firstResult.status === "success") {
+          results.push(firstResult);
+          setItems((currentItems) =>
+            currentItems.map((currentItem) =>
+              currentItem.id === item.id ? { ...currentItem, status: "done", result: firstResult } : currentItem,
+            ),
+          );
+        } else {
+          const batchError = firstResult as TranscriptBatchError;
+          setItems((currentItems) =>
+            currentItems.map((currentItem) =>
+              currentItem.id === item.id
+                ? {
+                    ...currentItem,
+                    status: "error",
+                    error: {
+                      error_type: batchError.error_type,
+                      message: batchError.message,
+                      details: batchError.details,
+                    },
+                  }
+                : currentItem,
+            ),
+          );
+        }
+      } catch (nextError) {
+        const normalizedError = normalizeApiError(nextError);
+        setItems((currentItems) =>
+          currentItems.map((currentItem) =>
+            currentItem.id === item.id ? { ...currentItem, status: "error", error: normalizedError } : currentItem,
+          ),
+        );
+      }
+    }
+
+    setActive(false);
+    return results;
+  }, []);
+
+  const enqueueFiles = useCallback(async (files: File[]) => {
+    if (files.length === 0) {
+      return [];
+    }
+
+    const freshItems = files.map<QueueItem>((file) => ({
+      id: `${file.name}-${crypto.randomUUID()}`,
+      label: file.name,
+      source_type: "file",
+      status: "pending",
+      error: null,
+      result: null,
+    }));
+
+    setItems((currentItems) => [...freshItems, ...currentItems]);
+    setActive(true);
+
+    const results: TranscriptBatchSuccess[] = [];
+
+    for (const [index, item] of freshItems.entries()) {
+      const file = files[index];
+      setItems((currentItems) =>
+        currentItems.map((currentItem) =>
+          currentItem.id === item.id ? { ...currentItem, status: "fetching", error: null } : currentItem,
+        ),
+      );
+
+      try {
+        const response = await uploadTranscriptFiles([file]);
         const firstResult = response[0];
 
         if (firstResult.status === "success") {
@@ -93,6 +165,7 @@ export function useQueue() {
     items,
     active,
     enqueue,
+    enqueueFiles,
     removeItem,
   };
 }
