@@ -103,11 +103,15 @@ function getCoachmarkPosition(
       left = centerX - coachmarkWidth / 2;
       break;
     case "right":
-      top = centerY - COACHMARK_ESTIMATED_HEIGHT / 2;
+      top = rect.height > COACHMARK_ESTIMATED_HEIGHT + 80
+        ? rect.top + 28
+        : centerY - COACHMARK_ESTIMATED_HEIGHT / 2;
       left = rect.left + rect.width + gap;
       break;
     case "left":
-      top = centerY - COACHMARK_ESTIMATED_HEIGHT / 2;
+      top = rect.height > COACHMARK_ESTIMATED_HEIGHT + 80
+        ? rect.top + 28
+        : centerY - COACHMARK_ESTIMATED_HEIGHT / 2;
       left = rect.left - coachmarkWidth - gap;
       break;
     case "bottom":
