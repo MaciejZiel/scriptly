@@ -54,3 +54,13 @@ class UnsupportedLanguageError(ScriptlyError):
 class MissingConfigurationError(ScriptlyError):
     status_code = 400
     error_type = "MissingConfigurationError"
+
+
+class UnsupportedMediaError(ScriptlyError):
+    status_code = 422
+    error_type = "UnsupportedMediaError"
+
+
+class TranscriptionError(ScriptlyError):
+    status_code = 500
+    error_type = "TranscriptionError"
