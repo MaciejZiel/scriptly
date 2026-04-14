@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+
+class ScriptlyError(Exception):
+    status_code = 500
+    error_type = "ScriptlyError"
+
+    def __init__(self, message: str, details: str | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.details = details or ""
+
+
+class InvalidURLError(ScriptlyError):
+    status_code = 422
+    error_type = "InvalidURLError"
+
+
+class NoTranscriptError(ScriptlyError):
+    status_code = 404
+    error_type = "NoTranscriptError"
+
+
+class PrivateVideoError(ScriptlyError):
+    status_code = 403
+    error_type = "PrivateVideoError"
+
+
+class NetworkError(ScriptlyError):
+    status_code = 503
+    error_type = "NetworkError"
+
+
+class RateLimitError(ScriptlyError):
+    status_code = 429
+    error_type = "RateLimitError"
+
+
+class NoApiKeyError(ScriptlyError):
+    status_code = 400
+    error_type = "NoApiKeyError"
+
+
+class ExportError(ScriptlyError):
+    status_code = 500
+    error_type = "ExportError"
+
+
+class UnsupportedLanguageError(ScriptlyError):
+    status_code = 400
+    error_type = "UnsupportedLanguageError"
+
+
+class MissingConfigurationError(ScriptlyError):
+    status_code = 400
+    error_type = "MissingConfigurationError"
