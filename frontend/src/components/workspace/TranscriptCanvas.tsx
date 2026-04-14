@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Copy, Download, Languages, Search, Sparkles, StickyNote } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlignLeft, Blocks, Copy, Download, Languages, Search, Sparkles, StickyNote, WrapText } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,12 +11,19 @@ import { cn, formatDuration, readingTime } from "@/lib/utils";
 import type { TranscriptRecord, TranscriptSegment } from "@/types";
 
 type SidebarTab = "notes" | "translate" | "summary" | "export";
+type TranscriptViewMode = "segments" | "reader" | "paragraphs";
 
 const SIDEBAR_TABS: { id: SidebarTab; label: string; icon: React.ElementType }[] = [
   { id: "notes", label: "Notes", icon: StickyNote },
   { id: "translate", label: "Translate", icon: Languages },
   { id: "summary", label: "Summary", icon: Sparkles },
   { id: "export", label: "Export", icon: Download },
+];
+
+const VIEW_MODES: { id: TranscriptViewMode; label: string; icon: React.ElementType }[] = [
+  { id: "segments", label: "Segments", icon: Blocks },
+  { id: "reader", label: "Reader", icon: AlignLeft },
+  { id: "paragraphs", label: "Paragraphs", icon: WrapText },
 ];
 
 function formatDate(value: string | null) {
@@ -78,6 +85,70 @@ function renderTranscript(segments: TranscriptSegment[], query: string, includeT
   ));
 }
 
+function filterSegments(segments: TranscriptSegment[], query: string) {
+  return query.trim()
+    ? segments.filter((segment) => segment.text.toLowerCase().includes(query.toLowerCase()))
+    : segments;
+}
+
+function buildParagraphs(segments: TranscriptSegment[]) {
+  const paragraphs: TranscriptSegment[][] = [];
+
+  for (const segment of segments) {
+    const current = paragraphs[paragraphs.length - 1];
+    if (!current) {
+      paragraphs.push([segment]);
+      continue;
+    }
+
+    const previous = current[current.length - 1];
+    const gap = segment.start - previous.start;
+    const endsSentence = /[.!?]["']?$/.test(previous.text.trim());
+
+    if (gap > 12 || (endsSentence && current.length >= 3)) {
+      paragraphs.push([segment]);
+      continue;
+    }
+
+    current.push(segment);
+  }
+
+  return paragraphs;
+}
+
+function renderReaderTranscript(segments: TranscriptSegment[], query: string) {
+  const filtered = filterSegments(segments, query);
+  if (filtered.length === 0) {
+    return <p className="px-2 text-xs text-muted-foreground">No matches for that phrase.</p>;
+  }
+
+  const joined = filtered.map((segment) => segment.text.trim()).join(" ");
+  return <div className="rounded-xl border border-border/40 bg-card/30 px-6 py-5 text-[15px] leading-8 text-foreground/90">{highlightText(joined, query)}</div>;
+}
+
+function renderParagraphTranscript(segments: TranscriptSegment[], query: string, includeTimestamps: boolean) {
+  const filtered = filterSegments(segments, query);
+  if (filtered.length === 0) {
+    return <p className="px-2 text-xs text-muted-foreground">No matches for that phrase.</p>;
+  }
+
+  return buildParagraphs(filtered).map((paragraph, index) => (
+    <article className="rounded-xl border border-border/40 bg-card/20 px-5 py-4" key={`${paragraph[0]?.start}-${index}`}>
+      {includeTimestamps ? (
+        <p className="mb-2 font-mono text-[10px] text-muted-foreground">{formatSegmentTimestamp(paragraph[0].start)}</p>
+      ) : null}
+      <p className="text-[14px] leading-7 text-foreground/85">
+        {paragraph.map((segment, segmentIndex) => (
+          <span key={`${segment.start}-${segmentIndex}`}>
+            {segmentIndex > 0 ? " " : null}
+            {highlightText(segment.text, query)}
+          </span>
+        ))}
+      </p>
+    </article>
+  ));
+}
+
 function StatChip({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col border-r px-3 first:pl-0 last:border-0">
@@ -133,6 +204,7 @@ export function TranscriptCanvas({
   onExport,
 }: TranscriptCanvasProps) {
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("notes");
+  const [viewMode, setViewMode] = useState<TranscriptViewMode>("paragraphs");
 
   const lang = transcriptItem.language.toLowerCase();
   const canTranslateFromEn = lang.startsWith("en");
@@ -141,6 +213,15 @@ export function TranscriptCanvas({
 
   const wordCount = transcriptItem.transcript_text.trim().split(/\s+/).filter(Boolean).length;
   const wordCountLabel = wordCount >= 1000 ? `${(wordCount / 1000).toFixed(1)}k` : String(wordCount);
+  const transcriptContent = useMemo(() => {
+    if (viewMode === "reader") {
+      return renderReaderTranscript(transcriptItem.transcript_json, transcriptSearch);
+    }
+    if (viewMode === "paragraphs") {
+      return renderParagraphTranscript(transcriptItem.transcript_json, transcriptSearch, includeTimestamps);
+    }
+    return renderTranscript(transcriptItem.transcript_json, transcriptSearch, includeTimestamps);
+  }, [includeTimestamps, transcriptItem.transcript_json, transcriptSearch, viewMode]);
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background">
@@ -213,9 +294,32 @@ export function TranscriptCanvas({
             </Button>
           </div>
 
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b bg-muted/10 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {VIEW_MODES.map(({ id, label, icon: Icon }) => (
+                <Button
+                  className="h-7 gap-1.5 px-2.5 text-[10px] font-bold uppercase tracking-tight"
+                  key={id}
+                  onClick={() => setViewMode(id)}
+                  size="sm"
+                  variant={viewMode === id ? "default" : "outline"}
+                >
+                  <Icon size={11} />
+                  {label}
+                </Button>
+              ))}
+            </div>
+            <span className="text-[10px] font-medium text-muted-foreground/70">
+              {viewMode === "segments" ? "Original chunks" : viewMode === "reader" ? "Continuous reading view" : "Auto-grouped paragraphs"}
+            </span>
+          </div>
+
           <ScrollArea className="flex-1">
-            <div className="mx-auto max-w-2xl space-y-0.5 px-6 py-8">
-              {renderTranscript(transcriptItem.transcript_json, transcriptSearch, includeTimestamps)}
+            <div className={cn(
+              "mx-auto px-6 py-8",
+              viewMode === "segments" ? "max-w-2xl space-y-0.5" : "max-w-3xl space-y-4",
+            )}>
+              {transcriptContent}
             </div>
           </ScrollArea>
         </div>
