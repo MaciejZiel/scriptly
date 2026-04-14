@@ -1,18 +1,23 @@
 import { Moon, Sun } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTheme } from "@/lib/theme";
 
 export function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <button
-      className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-[var(--foreground)] transition hover:bg-white/10"
-      onClick={toggleTheme}
-      type="button"
-    >
-      {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-      {theme === "dark" ? "Light mode" : "Dark mode"}
-    </button>
+    <TooltipProvider delayDuration={120}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button onClick={toggleTheme} size="sm" type="button" variant="outline">
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            {theme === "dark" ? "Light" : "Dark"}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
