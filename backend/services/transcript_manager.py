@@ -16,7 +16,7 @@ async def fetch_remote_transcript_payload(url: str) -> dict[str, object]:
     video_id = extract_video_id(url)
     metadata, transcript_result = await asyncio.gather(
         fetch_video_metadata(url),
-        fetch_transcript(video_id),
+        fetch_transcript(video_id, url),
     )
     segments_raw, language = transcript_result
     segments = [TranscriptSegment.model_validate(item) for item in segments_raw]
