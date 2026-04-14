@@ -7,6 +7,8 @@ export type TranscriptSegment = {
 export type TranscriptRecord = {
   id: number;
   url: string;
+  source_type: "youtube" | "audio" | "video" | string;
+  original_filename: string | null;
   video_id: string;
   title: string;
   channel: string;
@@ -25,6 +27,8 @@ export type TranscriptRecord = {
 
 export type HistoryItem = {
   id: number;
+  source_type: "youtube" | "audio" | "video" | string;
+  original_filename: string | null;
   title: string;
   channel: string;
   duration: number | null;
@@ -38,6 +42,8 @@ export type TranscriptBatchSuccess = {
   id: number;
   status: "success";
   url: string;
+  source_type: "youtube" | "audio" | "video" | string;
+  original_filename: string | null;
   title: string;
   channel: string;
   transcript_text: string;

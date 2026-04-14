@@ -20,6 +20,19 @@ export async function fetchTranscriptBatch(urls: string[]) {
   return response.data;
 }
 
+export async function uploadTranscriptFiles(files: File[]) {
+  const formData = new FormData();
+  for (const file of files) {
+    formData.append("files", file);
+  }
+
+  const response = await api.post<TranscriptBatchItem[]>("/transcript/upload", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: 0,
+  });
+  return response.data;
+}
+
 export async function fetchHistory(search = "") {
   const response = await api.get<HistoryItem[]>("/history", {
     params: search ? { search } : undefined,
