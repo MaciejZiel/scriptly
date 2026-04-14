@@ -115,11 +115,6 @@ class ExportRequest(BaseModel):
     include_timestamps: bool = True
 
 
-class NotionExportResponse(BaseModel):
-    page_id: str
-    url: str | None = None
-
-
 class GoogleDocsExportResponse(BaseModel):
     document_id: str | None = None
     url: str | None = None

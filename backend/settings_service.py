@@ -7,13 +7,12 @@ from utils import is_masked_value, mask_setting_value
 
 
 DEFAULT_SETTINGS: dict[str, str] = {
-    "notion_api_key": "",
     "google_refresh_token": "",
     "huggingface_api_key": "",
     "onboarding_shown": "false",
 }
 
-SECRET_SETTING_KEYS = {"notion_api_key", "google_refresh_token", "huggingface_api_key"}
+SECRET_SETTING_KEYS = {"google_refresh_token", "huggingface_api_key"}
 
 
 def seed_default_settings(db: Session) -> None:
@@ -44,6 +43,8 @@ def update_setting(db: Session, key: str, value: str) -> None:
         db.add(record)
 
     if key in SECRET_SETTING_KEYS and is_masked_value(value) and record.value:
+        return
+    if key in SECRET_SETTING_KEYS and record.value and "****" in value and value[:4] == record.value[:4]:
         return
 
     record.value = value

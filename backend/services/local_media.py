@@ -125,27 +125,35 @@ def _transcribe_file_sync(source_path: Path) -> tuple[list[dict[str, float | str
 
 
 async def ingest_uploaded_media(source_file: UploadFile) -> dict[str, object]:
+    stored_path: Path | None = None
+    audio_path: Path | None = None
     try:
         stored_path, original_filename, source_type = await asyncio.to_thread(_save_upload_to_disk, source_file)
     except OSError as exc:
         raise NetworkError("Failed to save the uploaded media file.", details=str(exc)) from exc
 
-    audio_path = await asyncio.to_thread(_extract_audio_path, stored_path, source_type)
-    segments_raw, language = await asyncio.to_thread(_transcribe_file_sync, audio_path)
-    transcript_text = "\n".join(segment["text"] for segment in segments_raw if isinstance(segment.get("text"), str))
-    duration = int(max((float(segment["start"]) + float(segment["duration"]) for segment in segments_raw), default=0))
+    try:
+        audio_path = await asyncio.to_thread(_extract_audio_path, stored_path, source_type)
+        segments_raw, language = await asyncio.to_thread(_transcribe_file_sync, audio_path)
+        transcript_text = "\n".join(segment["text"] for segment in segments_raw if isinstance(segment.get("text"), str))
+        duration = int(max((float(segment["start"]) + float(segment["duration"]) for segment in segments_raw), default=0))
 
-    return {
-        "url": f"upload://{stored_path.name}",
-        "source_type": source_type,
-        "original_filename": original_filename,
-        "video_id": _file_hash(stored_path),
-        "title": _safe_stem(original_filename),
-        "channel": "Local upload",
-        "thumbnail_blob": None,
-        "duration": duration or None,
-        "language": language,
-        "transcript_json": segments_raw,
-        "transcript_text": transcript_text,
-        "video_published_at": None,
-    }
+        return {
+            "url": f"upload://{stored_path.name}",
+            "source_type": source_type,
+            "original_filename": original_filename,
+            "video_id": _file_hash(stored_path),
+            "title": _safe_stem(original_filename),
+            "channel": "Local upload",
+            "thumbnail_blob": None,
+            "duration": duration or None,
+            "language": language,
+            "transcript_json": segments_raw,
+            "transcript_text": transcript_text,
+            "video_published_at": None,
+        }
+    finally:
+        if audio_path is not None and audio_path != stored_path:
+            shutil.rmtree(audio_path.parent, ignore_errors=True)
+        if stored_path is not None and stored_path.exists():
+            stored_path.unlink(missing_ok=True)

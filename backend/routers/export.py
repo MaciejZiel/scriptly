@@ -6,10 +6,9 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models import TranscriptRecord
-from schemas import ExportRequest, GoogleDocsExportResponse, NotionExportResponse
+from schemas import ExportRequest, GoogleDocsExportResponse
 from services.exporter_docx import build_docx_export
 from services.exporter_gdocs import export_to_google_docs
-from services.exporter_notion import export_to_notion
 from services.exporter_pdf import build_pdf_export
 from settings_service import get_setting, update_setting
 from utils import bytes_io, json_load_segments, segments_to_text
@@ -86,17 +85,6 @@ async def export_docx(payload: ExportRequest, db: Session = Depends(get_db)) -> 
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
-
-
-@router.post("/notion", response_model=NotionExportResponse)
-async def export_notion(payload: ExportRequest, db: Session = Depends(get_db)) -> NotionExportResponse:
-    record = db.get(TranscriptRecord, payload.id)
-    if record is None:
-        raise KeyError(payload.id)
-
-    notion_api_key = get_setting(db, "notion_api_key", "")
-    result = await export_to_notion(record.title, _get_body_text(record, payload.include_timestamps), notion_api_key)
-    return NotionExportResponse(page_id=str(result["page_id"]), url=result.get("url"))
 
 
 @router.post("/gdocs", response_model=GoogleDocsExportResponse)

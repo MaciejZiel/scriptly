@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 
@@ -16,10 +18,16 @@ router = APIRouter(prefix="/transcript", tags=["transcript"])
 @router.post("/batch", response_model=list[TranscriptBatchItem])
 async def fetch_transcripts(payload: TranscriptBatchRequest, db: Session = Depends(get_db)) -> list[dict[str, object]]:
     results: list[dict[str, object]] = []
+    remote_results = await asyncio.gather(
+        *(fetch_remote_transcript_payload(url) for url in payload.urls),
+        return_exceptions=True,
+    )
 
-    for url in payload.urls:
+    for url, remote_result in zip(payload.urls, remote_results, strict=False):
         try:
-            remote_payload = await fetch_remote_transcript_payload(url)
+            if isinstance(remote_result, Exception):
+                raise remote_result
+            remote_payload = remote_result
             record = upsert_transcript_record(db, remote_payload)
             results.append(build_success_response(record))
         except ScriptlyError as exc:
