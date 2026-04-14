@@ -95,7 +95,7 @@ export function HistoryRail({
             {items.map((item) => (
               <button
                 className={cn(
-                  "group relative flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-left transition-colors",
+                  "group relative flex w-full min-w-0 items-center gap-2.5 rounded px-2 py-1.5 text-left transition-colors",
                   selectedId === item.id
                     ? "bg-secondary text-secondary-foreground shadow-sm"
                     : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
@@ -118,12 +118,18 @@ export function HistoryRail({
                   )}
                 </div>
 
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[11px] font-medium leading-tight">{item.title}</p>
+                <div className="min-w-0 flex-1 overflow-hidden pr-1">
+                  <p className="block overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-medium leading-tight" title={item.title}>
+                    {item.title}
+                  </p>
                 </div>
 
                 <Button
-                  className="h-6 w-6 shrink-0 opacity-0 transition-all group-hover:opacity-100 hover:bg-destructive hover:text-destructive-foreground"
+                  aria-label={`Delete ${item.title}`}
+                  className={cn(
+                    "h-6 w-6 shrink-0 transition-all hover:bg-destructive hover:text-destructive-foreground",
+                    selectedId === item.id ? "opacity-100" : "opacity-35 group-hover:opacity-100",
+                  )}
                   onClick={(event) => {
                     event.stopPropagation();
                     onDelete(item.id);
