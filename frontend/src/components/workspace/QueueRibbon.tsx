@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { QueueItem } from "@/hooks/useQueue";
 
@@ -9,7 +9,7 @@ function StatusDot({ status }: { status: QueueItem["status"] }) {
         className={cn(
           "h-full w-full rounded-full",
           status === "pending" && "bg-muted-foreground/30",
-          status === "fetching" && "bg-primary",
+          status === "fetching" && "animate-pulse bg-primary",
           status === "done" && "bg-emerald-500/50",
           status === "error" && "bg-destructive/50",
         )}
@@ -18,11 +18,17 @@ function StatusDot({ status }: { status: QueueItem["status"] }) {
   );
 }
 
-export function QueueRibbon({ items }: { items: QueueItem[] }) {
+type QueueRibbonProps = {
+  items: QueueItem[];
+  onClearDone?: () => void;
+};
+
+export function QueueRibbon({ items, onClearDone }: QueueRibbonProps) {
   if (items.length === 0) return null;
 
   const activeCount = items.filter((i) => i.status === "pending" || i.status === "fetching").length;
   const errorCount = items.filter((i) => i.status === "error").length;
+  const doneCount = items.filter((i) => i.status === "done").length;
 
   return (
     <div className="flex items-center gap-4 border-t border-border/30 bg-muted/5 px-3 py-1">
@@ -34,10 +40,13 @@ export function QueueRibbon({ items }: { items: QueueItem[] }) {
         {items.map((item) => (
           <div className="flex items-center gap-1.5 shrink-0" key={item.id}>
             <StatusDot status={item.status} />
-            <span className={cn(
-              "max-w-[120px] truncate text-[10px] font-medium transition-colors",
-              item.status === "error" ? "text-destructive/60" : "text-muted-foreground/70"
-            )}>
+            <span
+              className={cn(
+                "max-w-[120px] truncate text-[10px] font-medium transition-colors",
+                item.status === "error" ? "text-destructive/60" : "text-muted-foreground/70",
+              )}
+              title={item.label}
+            >
               {item.label}
             </span>
           </div>
@@ -54,6 +63,17 @@ export function QueueRibbon({ items }: { items: QueueItem[] }) {
           <span className="font-mono text-[10px] font-bold text-muted-foreground/50">{activeCount}</span>
           <span className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground/30">Active</span>
         </div>
+        {doneCount > 0 && onClearDone ? (
+          <Button
+            className="h-5 px-2 text-[9px] font-bold uppercase tracking-widest"
+            onClick={onClearDone}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Clear {doneCount} done
+          </Button>
+        ) : null}
       </div>
     </div>
   );

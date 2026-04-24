@@ -5,6 +5,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from database import get_db
+from exceptions import NotFoundError
 from models import TranscriptRecord
 from schemas import DeleteResponse, HistoryDetailResponse, HistoryListItem, HistoryUpdateRequest
 from utils import encode_thumbnail, json_load_segments
@@ -14,6 +15,9 @@ router = APIRouter(prefix="/history", tags=["history"])
 
 
 def _to_history_list_item(record: TranscriptRecord) -> HistoryListItem:
+    # Drop the base64 thumbnail from the list response — a full history payload with
+    # dozens of images grows into megabytes and slows the initial UI render. Clients
+    # should request individual thumbnails via /history/{id}/thumbnail.
     return HistoryListItem(
         id=record.id,
         source_type=record.source_type,
@@ -24,7 +28,8 @@ def _to_history_list_item(record: TranscriptRecord) -> HistoryListItem:
         language=record.language,
         label=record.label,
         created_at=record.created_at,
-        thumbnail_base64=encode_thumbnail(record.thumbnail_blob),
+        thumbnail_base64=None,
+        has_thumbnail=bool(record.thumbnail_blob),
     )
 
 
@@ -72,7 +77,7 @@ async def get_history(search: str = "", db: Session = Depends(get_db)) -> list[H
 async def get_history_item(transcript_id: int, db: Session = Depends(get_db)) -> HistoryDetailResponse:
     record = db.get(TranscriptRecord, transcript_id)
     if record is None:
-        raise KeyError(transcript_id)
+        raise NotFoundError("Transcript not found.", details=str(transcript_id))
     return _to_history_detail(record)
 
 
@@ -97,7 +102,7 @@ async def update_history_item(
 ) -> HistoryDetailResponse:
     record = db.get(TranscriptRecord, transcript_id)
     if record is None:
-        raise KeyError(transcript_id)
+        raise NotFoundError("Transcript not found.", details=str(transcript_id))
 
     if payload.label is not None:
         record.label = payload.label.strip() or None

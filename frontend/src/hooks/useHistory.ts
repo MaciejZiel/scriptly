@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { deleteHistoryItem, fetchHistory, fetchHistoryItem, updateHistoryItem } from "@/lib/api";
 import type { ApiError, HistoryItem, TranscriptRecord } from "@/types";
@@ -12,18 +12,18 @@ export function useHistory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
 
-  const loadHistory = useCallback(async (nextSearch?: string) => {
+  const loadHistory = useCallback(async (nextSearch = "") => {
     setLoading(true);
     setError(null);
     try {
-      const history = await fetchHistory(nextSearch ?? search);
+      const history = await fetchHistory(nextSearch);
       setItems(history);
     } catch (nextError) {
       setError(normalizeApiError(nextError));
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, []);
 
   const selectHistoryItem = useCallback(async (id: number) => {
     setSelectedId(id);
@@ -60,10 +60,6 @@ export function useHistory() {
     );
     return item;
   }, []);
-
-  useEffect(() => {
-    void loadHistory();
-  }, [loadHistory]);
 
   return {
     items,

@@ -14,6 +14,6 @@ export default defineConfig({
     host: "localhost",
   },
   test: {
-    environment: "node",
+    environment: "jsdom",
   },
 });

@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { OnboardingTour, type TourStep } from "@/components/OnboardingTour";
+import { useToast } from "@/components/ui/toast";
 import { ComposerCard } from "@/components/workspace/ComposerCard";
 import { DeleteHistoryDialog } from "@/components/workspace/DeleteHistoryDialog";
 import { EmptyWorkspace } from "@/components/workspace/EmptyWorkspace";
@@ -9,6 +10,7 @@ import { HistoryRail } from "@/components/workspace/HistoryRail";
 import { QueueRibbon } from "@/components/workspace/QueueRibbon";
 import { TranscriptCanvas } from "@/components/workspace/TranscriptCanvas";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useHistory } from "@/hooks/useHistory";
 import { useQueue } from "@/hooks/useQueue";
@@ -16,6 +18,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { useTranscript } from "@/hooks/useTranscript";
 import type { ExportKind } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import type { TranscriptBatchSuccess } from "@/types";
 
 function downloadBlob(blob: Blob, filename: string) {
   const objectUrl = window.URL.createObjectURL(blob);
@@ -28,6 +31,18 @@ function downloadBlob(blob: Blob, filename: string) {
 
 function fileSignature(file: File) {
   return `${file.name}-${file.size}-${file.lastModified}`;
+}
+
+function mergeUniqueFiles(current: File[], incoming: File[]) {
+  const known = new Set(current.map(fileSignature));
+  const next = [...current];
+  for (const file of incoming) {
+    const signature = fileSignature(file);
+    if (known.has(signature)) continue;
+    known.add(signature);
+    next.push(file);
+  }
+  return next;
 }
 
 function sourceLabel(sourceType: string) {
@@ -47,6 +62,7 @@ export function WorkspacePage() {
   const queue = useQueue();
   const settings = useSettings();
   const transcript = useTranscript(history.selectedItem);
+  const toast = useToast();
 
   const [urlInputs, setUrlInputs] = useState([""]);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -56,9 +72,10 @@ export function WorkspacePage() {
   const [tourDismissed, setTourDismissed] = useState(false);
   const [deleteCandidateId, setDeleteCandidateId] = useState<number | null>(null);
   const [tourOpenOverride, setTourOpenOverride] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const guideAnchorRef = useRef<HTMLDivElement>(null);
-  const settingsAnchorRef = useRef<HTMLDivElement>(null);
+  const headerActionsRef = useRef<HTMLDivElement>(null);
+  const sidebarRailRef = useRef<HTMLElement | null>(null);
   const historyPanelRef = useRef<HTMLDivElement>(null);
   const historyAnchorRef = useRef<HTMLDivElement>(null);
   const fetchPanelRef = useRef<HTMLDivElement>(null);
@@ -67,37 +84,35 @@ export function WorkspacePage() {
   const selectedItem = history.selectedItem;
   const combinedError = transcript.error ?? history.error ?? settings.error;
   const summaryEnabled = settings.settings.gemini_api_key !== "";
-  const tourOpen = (settings.settings.onboarding_shown === "false" && !tourDismissed) || tourOpenOverride;
+  // Wait for the settings fetch to complete before deciding whether to pop the tour.
+  // Without this guard the modal flickers open on first paint and then auto-dismisses.
+  const shouldShowTour =
+    !settings.loading && settings.settings.onboarding_shown === "false" && !tourDismissed;
+  const tourOpen = shouldShowTour || tourOpenOverride;
   const activeQueueCount = queue.items.filter((item) => item.status === "pending" || item.status === "fetching").length;
+  const queueErrorItems = queue.items.filter((item) => item.status === "error" && item.error);
   const deleteCandidate = history.items.find((item) => item.id === deleteCandidateId) ?? null;
 
   const tourSteps = useMemo<TourStep[]>(
     () => [
       {
-        id: "guide",
-        title: "Guide is always available",
-        description: "Use Guide at the bottom of the sidebar whenever you want to replay the walkthrough.",
+        id: "header",
+        title: "Help and settings",
+        description: "Replay this tour with the ? button. The gear opens API keys and onboarding reset.",
         placement: "right",
-        targetRef: guideAnchorRef,
-      },
-      {
-        id: "settings",
-        title: "Settings stay close to the workspace",
-        description: "Service keys and environment controls live beside the guide so they are easy to find.",
-        placement: "right",
-        targetRef: settingsAnchorRef,
+        targetRef: headerActionsRef,
       },
       {
         id: "history",
         title: "Your library is the left rail",
         description: "Every processed transcript stays here so you can reopen work without losing context.",
         placement: "right",
-        targetRef: historyAnchorRef,
+        targetRef: sidebarRailRef,
       },
       {
         id: "fetch",
         title: "Start from links or local media",
-        description: "Paste YouTube URLs, upload mp3 or mp4 files, then process them from the same input area.",
+        description: "Paste YouTube URLs, upload mp3 or mp4 files, or drop them onto the panel.",
         placement: "bottom",
         targetRef: fetchPanelRef,
       },
@@ -132,15 +147,55 @@ export function WorkspacePage() {
 
   async function handleFetch(event: FormEvent) {
     event.preventDefault();
-    const urlResults = await queue.enqueue(urlInputs);
-    const fileResults = await queue.enqueueFiles(selectedFiles);
-    const results = [...urlResults, ...fileResults];
+    if (submitting) return;
 
-    if (results.length > 0) {
+    setSubmitting(true);
+    try {
+      const urlsToSubmit = urlInputs.map((url) => url.trim());
+      const urlResults = await queue.enqueue(urlsToSubmit);
+      const fileResults = await queue.enqueueFiles(selectedFiles);
+      const results: TranscriptBatchSuccess[] = [...urlResults, ...fileResults];
+
+      if (results.length > 0) {
+        await history.loadHistory(history.search);
+        await history.selectHistoryItem(results[0].id);
+      }
+
+      // Preserve inputs for failed URLs so users don't have to paste again. A URL
+      // is considered "processed" if the queue returned a success row for it.
+      const successfulUrls = new Set(urlResults.map((item) => item.url));
+      const remainingUrls = urlsToSubmit.filter(
+        (url) => url.length === 0 || !successfulUrls.has(url),
+      );
+      setUrlInputs(remainingUrls.length > 0 ? remainingUrls : [""]);
+
+      const successfulFiles = new Set(fileResults.map((item) => item.original_filename));
+      const remainingFiles = selectedFiles.filter(
+        (file) => !successfulFiles.has(file.name),
+      );
+      setSelectedFiles(remainingFiles);
+
+      const failedUrls = urlsToSubmit.filter((url) => url.length > 0 && !successfulUrls.has(url));
+      const failedFiles = selectedFiles.filter((file) => !successfulFiles.has(file.name));
+      const totalFailures = failedUrls.length + failedFiles.length;
+      if (results.length > 0 && totalFailures === 0) {
+        toast.success(`Processed ${results.length} item${results.length === 1 ? "" : "s"}`);
+      } else if (totalFailures > 0 && results.length > 0) {
+        toast.info(`${results.length} succeeded, ${totalFailures} failed — check the queue.`);
+      } else if (totalFailures > 0) {
+        toast.error(`${totalFailures} item${totalFailures === 1 ? "" : "s"} failed — see the queue for details.`);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRetry(id: string) {
+    const retried = await queue.retryItem(id);
+    if (retried.length > 0) {
       await history.loadHistory(history.search);
-      await history.selectHistoryItem(results[0].id);
-      setUrlInputs([""]);
-      setSelectedFiles([]);
+      await history.selectHistoryItem(retried[0].id);
+      toast.success("Retry succeeded");
     }
   }
 
@@ -175,22 +230,23 @@ export function WorkspacePage() {
       return;
     }
 
-    await history.removeHistoryItem(deleteCandidateId);
-    setDeleteCandidateId(null);
+    try {
+      await history.removeHistoryItem(deleteCandidateId);
+      toast.success("Transcript deleted");
+    } catch {
+      toast.error("Could not delete transcript");
+    } finally {
+      setDeleteCandidateId(null);
+    }
   }
 
   async function handleExport(kind: ExportKind) {
     const result = await transcript.runExport(kind);
     if (!result || !selectedItem) return;
 
-    if (result instanceof Blob) {
-      downloadBlob(result, `${selectedItem.title}.${kind}`);
-      return;
-    }
-
-    if (typeof result === "object" && result !== null && "url" in result && typeof result.url === "string") {
-      window.open(result.url, "_blank", "noopener,noreferrer");
-    }
+    const safeTitle = selectedItem.title.replace(/[\\/:*?"<>|]/g, "-").trim() || "transcript";
+    downloadBlob(result, `${safeTitle}.${kind}`);
+    toast.success(`Exported ${kind.toUpperCase()}`);
   }
 
   return (
@@ -205,9 +261,10 @@ export function WorkspacePage() {
 
       <div className="flex h-screen overflow-hidden bg-background">
         <HistoryRail
-          guideAnchorRef={guideAnchorRef}
-          historyPanelRef={historyPanelRef}
+          headerActionsRef={headerActionsRef}
           historyAnchorRef={historyAnchorRef}
+          historyPanelRef={historyPanelRef}
+          railRef={sidebarRailRef}
           items={history.items}
           loading={history.loading}
           onDelete={(id) => setDeleteCandidateId(id)}
@@ -216,26 +273,22 @@ export function WorkspacePage() {
           onSelect={(id) => void history.selectHistoryItem(id)}
           search={history.search}
           selectedId={history.selectedId}
-          settingsAnchorRef={settingsAnchorRef}
         />
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {/* Header */}
           <header className="flex h-12 shrink-0 items-center justify-between border-b bg-card/20 px-4">
             <div className="flex min-w-0 items-center gap-3">
               <h1 className="truncate text-xs font-bold tracking-tight text-foreground/90 uppercase">
                 {selectedItem ? selectedItem.title : "Workspace"}
               </h1>
-              {selectedItem && (
-                <div className="h-4 w-[1px] bg-border/50" />
-              )}
+              {selectedItem && <div className="h-4 w-[1px] bg-border/50" />}
               {selectedItem && (
                 <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest">
                   {sourceLabel(selectedItem.source_type)}
                 </span>
               )}
             </div>
-            
+
             <div className="flex shrink-0 items-center gap-4">
               <div className="flex items-center gap-2">
                 <div className={cn("h-1.5 w-1.5 rounded-full", history.items.length > 0 ? "bg-emerald-500" : "bg-muted")} />
@@ -251,12 +304,10 @@ export function WorkspacePage() {
             </div>
           </header>
 
-          {/* Content Area */}
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/10">
-            {/* Input section (Structured Panel) */}
             <div className="shrink-0 border-b bg-background">
               {combinedError && (
-                <div className="bg-destructive/5 border-b border-destructive/10 px-4 py-1.5">
+                <div className="border-b border-destructive/20 bg-destructive/5 px-4 py-2 ring-1 ring-inset ring-destructive/10">
                   <ErrorDisplay error={combinedError} />
                 </div>
               )}
@@ -269,20 +320,63 @@ export function WorkspacePage() {
                   onRemoveField={handleRemoveUrlField}
                   onFilesSelected={(files) => {
                     if (!files) return;
-                    setSelectedFiles((cur) => [...cur, ...Array.from(files)]);
+                    setSelectedFiles((cur) =>
+                      mergeUniqueFiles(cur, Array.isArray(files) ? files : Array.from(files)),
+                    );
                   }}
                   onRemoveFile={(signature) =>
                     setSelectedFiles((cur) => cur.filter((f) => fileSignature(f) !== signature))
                   }
                   onSubmit={handleFetch}
+                  processing={submitting || queue.active}
                   selectedFiles={selectedFiles}
                   urlInputs={urlInputs}
                 />
               </div>
-              <QueueRibbon items={queue.items} />
+              <QueueRibbon items={queue.items} onClearDone={queue.clearDone} />
+              {queueErrorItems.length > 0 ? (
+                <div aria-live="polite" className="border-t border-destructive/25 bg-destructive/[0.07] px-3 py-2.5" role="status">
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-destructive/90">
+                    Processing issues ({queueErrorItems.length})
+                  </p>
+                  <div className="space-y-3">
+                    {queueErrorItems.map((item) => (
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between" key={item.id}>
+                        <div className="min-w-0 flex-1">
+                          <p className="mb-1 truncate font-mono text-[10px] text-muted-foreground" title={item.label}>
+                            {item.label}
+                          </p>
+                          <ErrorDisplay compact error={item.error ?? null} />
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2 self-end sm:self-start">
+                          {item.retryPayload ? (
+                            <Button
+                              className="h-7 text-[10px] font-bold uppercase tracking-tight"
+                              onClick={() => void handleRetry(item.id)}
+                              size="sm"
+                              type="button"
+                              variant="outline"
+                            >
+                              Retry
+                            </Button>
+                          ) : null}
+                          <Button
+                            className="h-7 text-[10px] font-bold uppercase tracking-tight"
+                            onClick={() => queue.removeItem(item.id)}
+                            size="sm"
+                            type="button"
+                            variant="ghost"
+                          >
+                            Dismiss
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
 
-            {/* Workspace (Grounded Panel) */}
             <div className="min-h-0 flex-1 overflow-hidden" ref={workspacePanelRef}>
               {selectedItem ? (
                 <TranscriptCanvas
@@ -294,8 +388,8 @@ export function WorkspacePage() {
                   onIncludeTimestampsChange={transcript.setIncludeTimestamps}
                   onLabelChange={setLabelDraft}
                   onNotesChange={setNotesDraft}
-                  onSaveLabel={() => void history.patchHistoryItem(selectedItem.id, { label: labelDraft })}
-                  onSaveNotes={() => void history.patchHistoryItem(selectedItem.id, { notes: notesDraft })}
+                  onSaveLabel={() => history.patchHistoryItem(selectedItem.id, { label: labelDraft })}
+                  onSaveNotes={() => history.patchHistoryItem(selectedItem.id, { notes: notesDraft })}
                   onSummarize={() =>
                     void transcript.summarize().then((summary) => summary && history.setSelectedItem({ ...selectedItem, summary }))
                   }

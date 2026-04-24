@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from typing import Any
 
-from exceptions import NetworkError, NoTranscriptError, PrivateVideoError
+from exceptions import NetworkError, NoTranscriptError, PrivateVideoError, ScriptlyError
+
+
+logger = logging.getLogger(__name__)
 
 
 LANGUAGE_PRIORITY = ("en", "pl")
@@ -30,13 +34,15 @@ def _normalize_segments(segments: list[dict[str, float | str]]) -> list[dict[str
         text = str(segment.get("text", "")).strip()
         if not text:
             continue
-        normalized.append(
-            {
-                "text": text,
-                "start": float(segment.get("start", 0.0)),
-                "duration": max(0.0, float(segment.get("duration", 0.0))),
-            }
-        )
+        try:
+            start = float(segment.get("start", 0.0))
+        except (TypeError, ValueError):
+            start = 0.0
+        try:
+            duration = max(0.0, float(segment.get("duration", 0.0)))
+        except (TypeError, ValueError):
+            duration = 0.0
+        normalized.append({"text": text, "start": start, "duration": duration})
     return normalized
 
 
@@ -93,6 +99,10 @@ def _download_caption_track(track_url: str) -> str:
         response = requests.get(track_url, timeout=30)
         response.raise_for_status()
         return response.text
+    except requests.Timeout as exc:
+        raise NetworkError("Timed out while downloading the transcript track.", details=str(exc)) from exc
+    except requests.ConnectionError as exc:
+        raise NetworkError("Connection error while downloading the transcript.", details=str(exc)) from exc
     except Exception as exc:
         raise NetworkError("Failed to download the transcript track.", details=str(exc)) from exc
 
@@ -127,6 +137,7 @@ def _pick_caption_track(info: dict[str, Any]) -> tuple[str, str] | None:
 def _fetch_transcript_via_yt_dlp(url: str) -> tuple[list[dict[str, float | str]], str]:
     try:
         from yt_dlp import YoutubeDL
+        from yt_dlp.utils import DownloadError
     except ImportError as exc:
         raise NetworkError("yt-dlp is not installed.", details=str(exc)) from exc
 
@@ -140,6 +151,11 @@ def _fetch_transcript_via_yt_dlp(url: str) -> tuple[list[dict[str, float | str]]
     try:
         with YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=False)
+    except DownloadError as exc:
+        message = str(exc).lower()
+        if "private" in message or "unavailable" in message or "sign in" in message:
+            raise PrivateVideoError("This video is private or unavailable.", details=str(exc)) from exc
+        raise NetworkError("Failed to inspect subtitle tracks with yt-dlp.", details=str(exc)) from exc
     except Exception as exc:
         raise NetworkError("Failed to inspect subtitle tracks with yt-dlp.", details=str(exc)) from exc
 
@@ -202,17 +218,29 @@ def _fetch_transcript_via_api(video_id: str) -> tuple[list[dict[str, float | str
 
 
 def _fetch_transcript_sync(video_id: str, url: str) -> tuple[list[dict[str, float | str]], str]:
+    """Primary path: youtube-transcript-api. Fallback: yt-dlp.
+
+    - If both paths fail, the most informative error wins (PrivateVideo > NoTranscript > Network).
+    """
+    primary_error: ScriptlyError | None = None
     try:
         return _fetch_transcript_via_api(video_id)
-    except NoTranscriptError:
+    except (NoTranscriptError, NetworkError) as exc:
+        primary_error = exc
+    except PrivateVideoError:
+        # Private / unavailable videos never resolve via yt-dlp either.
+        raise
+
+    try:
         return _fetch_transcript_via_yt_dlp(url)
-    except NetworkError as exc:
-        fallback_segments = _fetch_transcript_via_yt_dlp(url)
-        return fallback_segments if fallback_segments[0] else (_raise_network_error(exc))
-
-
-def _raise_network_error(exc: NetworkError):
-    raise exc
+    except ScriptlyError as fallback_exc:
+        # Prefer the most actionable error message.
+        if isinstance(fallback_exc, PrivateVideoError):
+            raise
+        if isinstance(primary_error, NoTranscriptError) and isinstance(fallback_exc, NetworkError):
+            # Primary already said "no transcript", yt-dlp's network hiccup is noise.
+            raise primary_error
+        raise fallback_exc
 
 
 async def fetch_transcript(video_id: str, url: str) -> tuple[list[dict[str, float | str]], str]:

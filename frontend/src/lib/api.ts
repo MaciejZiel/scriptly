@@ -1,16 +1,31 @@
-import axios from "axios";
+import axios, { AxiosError } from "axios";
 
 import type {
+  ApiError,
   HistoryItem,
   SettingsMap,
   TranscriptBatchItem,
   TranscriptRecord,
 } from "@/types";
 
-export type ExportKind = "txt" | "pdf" | "docx" | "gdocs";
+export type ExportKind = "txt" | "pdf" | "docx";
+
+function resolveApiBaseUrl() {
+  if (typeof window === "undefined") {
+    return import.meta.env.VITE_API_URL || "http://localhost:8000";
+  }
+
+  const runtimeApiUrl =
+    window.__SCRIPTLY_API_URL__ ||
+    window.__SCRIPTLY_DESKTOP_RUNTIME__?.apiUrl ||
+    window.localStorage.getItem("scriptly.apiUrl") ||
+    new URLSearchParams(window.location.search).get("apiUrl");
+
+  return runtimeApiUrl || import.meta.env.VITE_API_URL || "http://localhost:8000";
+}
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000",
+  baseURL: resolveApiBaseUrl(),
   timeout: 60000,
 });
 
@@ -71,19 +86,56 @@ export async function getSettings() {
   return response.data.settings;
 }
 
-export async function patchSetting(key: keyof SettingsMap, value: string) {
-  const response = await api.patch<{ settings: SettingsMap }>("/settings", { key, value });
+export async function patchSetting(
+  key: keyof SettingsMap,
+  value: string,
+  options: { allowClear?: boolean } = {},
+) {
+  const response = await api.patch<{ settings: SettingsMap }>("/settings", {
+    key,
+    value,
+    ...(options.allowClear ? { allow_clear: true } : {}),
+  });
   return response.data.settings;
 }
 
-export async function exportTranscript(kind: ExportKind, id: number, includeTimestamps = true) {
-  if (kind === "gdocs") {
-    const response = await api.post(`/export/${kind}`, { id, include_timestamps: includeTimestamps });
-    return response.data;
-  }
+export function buildThumbnailUrl(id: number): string {
+  const base = (api.defaults.baseURL ?? "").replace(/\/$/, "");
+  return `${base}/history/${id}/thumbnail`;
+}
 
-  const response = await api.post(`/export/${kind}`, { id, include_timestamps: includeTimestamps }, { responseType: "blob" });
-  return response.data as Blob;
+async function blobToJson(blob: Blob): Promise<unknown> {
+  const text = await blob.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+export async function exportTranscript(kind: ExportKind, id: number, includeTimestamps = true) {
+  try {
+    const response = await api.post(
+      `/export/${kind}`,
+      { id, include_timestamps: includeTimestamps },
+      { responseType: "blob" },
+    );
+    return response.data as Blob;
+  } catch (rawError) {
+    // When an error comes back with responseType=blob we need to unwrap the JSON body ourselves.
+    const axiosError = rawError as AxiosError<Blob | ApiError>;
+    const data = axiosError.response?.data;
+    if (data instanceof Blob) {
+      const parsed = (await blobToJson(data)) as Partial<ApiError> | null;
+      if (parsed && typeof parsed.error_type === "string" && typeof parsed.message === "string") {
+        throw {
+          ...axiosError,
+          response: { ...axiosError.response, data: parsed },
+        } as AxiosError<ApiError>;
+      }
+    }
+    throw rawError;
+  }
 }
 
 export default api;

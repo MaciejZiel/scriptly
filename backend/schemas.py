@@ -39,7 +39,9 @@ class TranscriptSuccessResponse(BaseModel):
     notes: str | None = None
     summary: str | None = None
     thumbnail_base64: str | None = None
+    video_published_at: datetime | None = None
     created_at: datetime
+    updated_at: datetime | None = None
 
 
 class TranscriptErrorResponse(BaseModel):
@@ -62,7 +64,10 @@ class HistoryListItem(BaseModel):
     language: str
     label: str | None = None
     created_at: datetime
+    # Base64 is retained only for backward compatibility. New clients should use
+    # `has_thumbnail` + GET /history/{id}/thumbnail to avoid payload bloat.
     thumbnail_base64: str | None = None
+    has_thumbnail: bool = False
 
 
 class HistoryDetailResponse(BaseModel):
@@ -115,12 +120,6 @@ class ExportRequest(BaseModel):
     include_timestamps: bool = True
 
 
-class GoogleDocsExportResponse(BaseModel):
-    document_id: str | None = None
-    url: str | None = None
-    auth_url: str | None = None
-
-
 class SettingsResponse(BaseModel):
     settings: dict[str, str]
 
@@ -128,6 +127,9 @@ class SettingsResponse(BaseModel):
 class SettingsPatchRequest(BaseModel):
     key: str
     value: str
+    # When True, permit clearing a secret key by sending an empty `value`.
+    # Default False so a misclick with an empty input can't wipe the saved key.
+    allow_clear: bool = False
 
 
 class DeleteResponse(BaseModel):

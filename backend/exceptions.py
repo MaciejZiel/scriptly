@@ -64,3 +64,8 @@ class UnsupportedMediaError(ScriptlyError):
 class TranscriptionError(ScriptlyError):
     status_code = 500
     error_type = "TranscriptionError"
+
+
+class NotFoundError(ScriptlyError):
+    status_code = 404
+    error_type = "NotFoundError"

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import logging
+import os
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
 from bootstrap import ensure_media_storage_dir, migrate_sqlite_schema
 import routers.export as export_router
@@ -25,6 +26,14 @@ from settings_service import seed_default_settings
 load_dotenv()
 
 
+_LOG_LEVEL = os.environ.get("SCRIPTLY_LOG_LEVEL", "INFO").upper()
+logging.basicConfig(
+    level=getattr(logging, _LOG_LEVEL, logging.INFO),
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger("scriptly")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
@@ -35,7 +44,9 @@ async def lifespan(_: FastAPI):
         seed_default_settings(db)
     finally:
         db.close()
+    logger.info("Scriptly API ready")
     yield
+    logger.info("Scriptly API shutting down")
 
 
 app = FastAPI(title="Scriptly API", version="0.1.0", lifespan=lifespan)
@@ -43,10 +54,17 @@ register_exception_handlers(app)
 
 settings_config = get_settings()
 
+allowed_origins = [settings_config.frontend_url]
+allowed_origin_regex = r"http://(localhost|127\.0\.0\.1):\d+$"
+
+if settings_config.desktop_mode:
+    allowed_origins.extend(["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"])
+    allowed_origin_regex = r"(http://(localhost|127\.0\.0\.1):\d+$|https?://tauri\.localhost$|tauri://localhost$)"
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings_config.frontend_url],
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+$",
+    allow_origins=allowed_origins,
+    allow_origin_regex=allowed_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -60,18 +78,6 @@ app.include_router(settings_router.router)
 app.include_router(export_router.router)
 
 
-@app.exception_handler(KeyError)
-async def handle_not_found(_: Request, exc: KeyError) -> JSONResponse:
-    return JSONResponse(
-        status_code=404,
-        content={
-            "error_type": "NotFoundError",
-            "message": "The requested resource was not found.",
-            "details": str(exc),
-        },
-    )
-
-
 @app.get("/health", response_model=HealthResponse)
 async def healthcheck() -> HealthResponse:
-    return HealthResponse(status="ok", timestamp=datetime.utcnow())
+    return HealthResponse(status="ok", timestamp=datetime.now(UTC))

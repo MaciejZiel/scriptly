@@ -76,6 +76,15 @@
   .surface-raised {
     @apply bg-card/50;
   }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* Custom Scrollbar for Desktop Vibe */

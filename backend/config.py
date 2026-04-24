@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -7,19 +8,36 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+
+APP_NAME = "Scriptly"
+
+
+def resolve_app_data_dir(app_name: str = APP_NAME) -> Path:
+    env_override = os.getenv("APP_DATA_DIR")
+    if env_override:
+        return Path(env_override).expanduser()
+
+    if os.name == "nt":
+        local_app_data = os.getenv("LOCALAPPDATA")
+        if local_app_data:
+            return Path(local_app_data) / app_name
+
+    xdg_data_home = os.getenv("XDG_DATA_HOME")
+    if xdg_data_home:
+        return Path(xdg_data_home) / app_name
+
+    return Path.home() / ".local" / "share" / app_name
+
+
 class Settings(BaseSettings):
     backend_port: int = Field(default=8000, alias="BACKEND_PORT")
     frontend_url: str = Field(default="http://localhost:5173", alias="FRONTEND_URL")
     database_url: str = Field(default="sqlite:///./scriptly.db", alias="DATABASE_URL")
+    app_data_dir: str = Field(default="", alias="APP_DATA_DIR")
+    desktop_mode: bool = Field(default=False, alias="SCRIPTLY_DESKTOP_MODE")
     gemini_summarization_model: str = Field(
         default="gemini-2.5-flash-lite",
         alias="GEMINI_SUMMARIZATION_MODEL",
-    )
-    google_client_id: str = Field(default="", alias="GOOGLE_CLIENT_ID")
-    google_client_secret: str = Field(default="", alias="GOOGLE_CLIENT_SECRET")
-    google_redirect_uri: str = Field(
-        default="http://localhost:8000/google/oauth/callback",
-        alias="GOOGLE_REDIRECT_URI",
     )
     request_timeout_seconds: float = Field(default=30.0, alias="REQUEST_TIMEOUT_SECONDS")
     media_storage_dir: str = Field(default=".scriptly/media", alias="MEDIA_STORAGE_DIR")

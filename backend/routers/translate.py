@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from database import get_db
-from exceptions import UnsupportedLanguageError
+from exceptions import NotFoundError, UnsupportedLanguageError
 from models import TranscriptRecord
 from schemas import TranslateRequest, TranslateResponse
 from services.translator import translate_text
@@ -17,7 +17,7 @@ router = APIRouter(tags=["translate"])
 async def translate_transcript(payload: TranslateRequest, db: Session = Depends(get_db)) -> TranslateResponse:
     record = db.get(TranscriptRecord, payload.id)
     if record is None:
-        raise KeyError(payload.id)
+        raise NotFoundError("Transcript not found.", details=str(payload.id))
 
     source_language = record.language.lower()
     if payload.direction == "pl_to_en" and not source_language.startswith("pl"):

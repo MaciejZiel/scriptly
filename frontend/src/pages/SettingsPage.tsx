@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Settings2 } from "lucide-react";
+import { Eye, EyeOff, Settings2 } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,15 +17,54 @@ type SettingDrafts = {
 
 export function SettingsPage() {
   const { settings, loading, error, savingKey, saveSetting } = useSettings();
+  const toast = useToast();
   const [drafts, setDrafts] = useState<SettingDrafts>({
     gemini_api_key: "",
   });
+  const [revealKey, setRevealKey] = useState(false);
 
   useEffect(() => {
     setDrafts({
       gemini_api_key: "",
     });
   }, [settings.gemini_api_key]);
+
+  async function saveApiKey() {
+    const value = drafts.gemini_api_key.trim();
+    if (!value) {
+      toast.error("Paste a Gemini key first or use Clear to remove it.");
+      return;
+    }
+    if (!/^[A-Za-z0-9_\-]{20,}$/.test(value)) {
+      // Heuristic — Gemini/AIza style keys are long & alphanumeric. Only warn, don't block.
+      toast.info("Key format looks unusual — saving anyway.");
+    }
+    try {
+      await saveSetting("gemini_api_key", value);
+      toast.success("Gemini key saved");
+    } catch {
+      toast.error("Could not save key");
+    }
+  }
+
+  async function clearApiKey() {
+    if (!settings.gemini_api_key) return;
+    try {
+      await saveSetting("gemini_api_key", "", { allowClear: true });
+      toast.success("Gemini key cleared");
+    } catch {
+      toast.error("Could not clear key");
+    }
+  }
+
+  async function resetOnboarding() {
+    try {
+      await saveSetting("onboarding_shown", "false");
+      toast.success("Onboarding reset — reload to see the tour");
+    } catch {
+      toast.error("Could not reset onboarding");
+    }
+  }
 
   return (
     <div className="min-h-screen overflow-y-auto bg-background text-foreground">
@@ -51,10 +91,7 @@ export function SettingsPage() {
           <div className="space-y-4 lg:col-span-4">
             <p className="px-1 text-[10px] font-bold uppercase tracking-[0.15em] text-foreground/55">System Health</p>
             <div className="space-y-1">
-              {[
-                { label: "Gemini", status: settings.gemini_api_key },
-                { label: "Google Cloud", status: settings.google_refresh_token },
-              ].map((item) => (
+              {[{ label: "Gemini", status: settings.gemini_api_key }].map((item) => (
                 <div key={item.label} className="flex items-center justify-between rounded border border-border/60 bg-card/50 p-3">
                   <span className="text-[11px] font-bold text-foreground">{item.label}</span>
                   <div className="flex items-center gap-2">
@@ -65,6 +102,12 @@ export function SettingsPage() {
                   </div>
                 </div>
               ))}
+            </div>
+
+            <div className="rounded border border-border/60 bg-card/40 p-3 text-[11px] leading-relaxed text-foreground/70">
+              <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.15em] text-muted-foreground/70">Heads up</p>
+              The Gemini key is stored in plain text in the local SQLite database. Keep the Scriptly data
+              directory private — anyone with file access can read it.
             </div>
           </div>
 
@@ -81,17 +124,36 @@ export function SettingsPage() {
                     <p className="text-[11px] leading-relaxed text-foreground/70">
                       Add a Google AI Studio key to enable Gemini summaries for English transcripts.
                     </p>
-                    <div className="flex gap-2">
-                      <Input
-                        className="h-8 border-border/50 bg-background font-mono text-[11px]"
-                        onChange={(event) => setDrafts((current) => ({ ...current, gemini_api_key: event.target.value }))}
-                        placeholder={settings.gemini_api_key ? `${settings.gemini_api_key} (saved)` : "AIza..."}
-                        value={drafts.gemini_api_key}
-                      />
+                    <div className="flex flex-wrap gap-2">
+                      <div className="relative min-w-[220px] flex-1">
+                        <Input
+                          aria-label="Gemini API key"
+                          autoComplete="off"
+                          className="h-8 border-border/50 bg-background pr-9 font-mono text-[11px]"
+                          onChange={(event) => setDrafts((current) => ({ ...current, gemini_api_key: event.target.value }))}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              void saveApiKey();
+                            }
+                          }}
+                          placeholder={settings.gemini_api_key ? `${settings.gemini_api_key} (saved)` : "AIza..."}
+                          type={revealKey ? "text" : "password"}
+                          value={drafts.gemini_api_key}
+                        />
+                        <button
+                          aria-label={revealKey ? "Hide API key" : "Show API key"}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground/50 transition-colors hover:text-foreground"
+                          onClick={() => setRevealKey((current) => !current)}
+                          type="button"
+                        >
+                          {revealKey ? <EyeOff size={13} /> : <Eye size={13} />}
+                        </button>
+                      </div>
                       <Button
                         className="h-8 px-4 text-[10px] font-bold uppercase"
                         disabled={loading || savingKey === "gemini_api_key"}
-                        onClick={() => void saveSetting("gemini_api_key", drafts.gemini_api_key)}
+                        onClick={() => void saveApiKey()}
                         type="button"
                       >
                         {savingKey === "gemini_api_key" ? "Saving..." : "Update"}
@@ -99,7 +161,7 @@ export function SettingsPage() {
                       <Button
                         className="h-8 px-4 text-[10px] font-bold uppercase"
                         disabled={loading || savingKey === "gemini_api_key" || !settings.gemini_api_key}
-                        onClick={() => void saveSetting("gemini_api_key", "")}
+                        onClick={() => void clearApiKey()}
                         type="button"
                         variant="outline"
                       >
@@ -107,16 +169,6 @@ export function SettingsPage() {
                       </Button>
                     </div>
                   </div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-foreground/55">Document Architecture</p>
-                <div className="rounded border border-dashed border-border/70 bg-card/40 p-4">
-                  <p className="mb-1 text-[11px] font-bold uppercase tracking-tighter text-foreground">Google Docs Export Protocol</p>
-                  <p className="text-[11px] leading-relaxed text-foreground/65">
-                    Managed via local environment OAuth credentials. Authorization starts during the first export sequence.
-                  </p>
                 </div>
               </div>
 
@@ -132,7 +184,7 @@ export function SettingsPage() {
                   <Button
                     className="h-7 px-3 text-[9px] font-bold uppercase tracking-widest"
                     disabled={savingKey === "onboarding_shown"}
-                    onClick={() => void saveSetting("onboarding_shown", "false")}
+                    onClick={() => void resetOnboarding()}
                     variant="outline"
                   >
                     Reset Flags
@@ -145,7 +197,7 @@ export function SettingsPage() {
                   <Settings2 size={14} />
                   <span className="text-[10px] font-bold uppercase tracking-widest">Current Scope</span>
                 </div>
-                Scriptly keeps transcripts local and exposes Google Docs as the only optional cloud export.
+                Scriptly keeps transcripts local with no cloud export integrations.
               </div>
               <div className="rounded border border-border/60 bg-card/40 p-4 text-[11px] text-foreground/75">
                 Default summary model: `gemini-2.5-flash-lite`.

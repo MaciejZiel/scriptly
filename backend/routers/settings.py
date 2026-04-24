@@ -18,5 +18,5 @@ async def get_settings_view(db: Session = Depends(get_db)) -> SettingsResponse:
 
 @router.patch("/settings", response_model=SettingsResponse)
 async def patch_setting(payload: SettingsPatchRequest, db: Session = Depends(get_db)) -> SettingsResponse:
-    update_setting(db, payload.key, payload.value)
+    update_setting(db, payload.key, payload.value, allow_clear=payload.allow_clear)
     return SettingsResponse(settings=get_all_settings_masked(db))

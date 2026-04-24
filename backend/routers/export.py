@@ -5,12 +5,11 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from database import get_db
+from exceptions import NotFoundError
 from models import TranscriptRecord
-from schemas import ExportRequest, GoogleDocsExportResponse
+from schemas import ExportRequest
 from services.exporter_docx import build_docx_export
-from services.exporter_gdocs import export_to_google_docs
 from services.exporter_pdf import build_pdf_export
-from settings_service import get_setting, update_setting
 from utils import bytes_io, json_load_segments, segments_to_text
 
 
@@ -31,7 +30,7 @@ def _filename_slug(title: str) -> str:
 async def export_txt(payload: ExportRequest, db: Session = Depends(get_db)) -> StreamingResponse:
     record = db.get(TranscriptRecord, payload.id)
     if record is None:
-        raise KeyError(payload.id)
+        raise NotFoundError("Transcript not found.", details=str(payload.id))
 
     body_text = _get_body_text(record, payload.include_timestamps)
     filename = f"{_filename_slug(record.title)}.txt"
@@ -46,7 +45,7 @@ async def export_txt(payload: ExportRequest, db: Session = Depends(get_db)) -> S
 async def export_pdf(payload: ExportRequest, db: Session = Depends(get_db)) -> StreamingResponse:
     record = db.get(TranscriptRecord, payload.id)
     if record is None:
-        raise KeyError(payload.id)
+        raise NotFoundError("Transcript not found.", details=str(payload.id))
 
     pdf_bytes = build_pdf_export(
         title=record.title,
@@ -69,7 +68,7 @@ async def export_pdf(payload: ExportRequest, db: Session = Depends(get_db)) -> S
 async def export_docx(payload: ExportRequest, db: Session = Depends(get_db)) -> StreamingResponse:
     record = db.get(TranscriptRecord, payload.id)
     if record is None:
-        raise KeyError(payload.id)
+        raise NotFoundError("Transcript not found.", details=str(payload.id))
 
     docx_bytes = build_docx_export(
         title=record.title,
@@ -84,23 +83,4 @@ async def export_docx(payload: ExportRequest, db: Session = Depends(get_db)) -> 
         bytes_io(docx_bytes),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
-
-
-@router.post("/gdocs", response_model=GoogleDocsExportResponse)
-async def export_gdocs(payload: ExportRequest, db: Session = Depends(get_db)) -> GoogleDocsExportResponse:
-    record = db.get(TranscriptRecord, payload.id)
-    if record is None:
-        raise KeyError(payload.id)
-
-    refresh_token = get_setting(db, "google_refresh_token", "")
-    result = await export_to_google_docs(record.title, _get_body_text(record, payload.include_timestamps), refresh_token)
-    new_refresh_token = result.get("refresh_token")
-    if isinstance(new_refresh_token, str) and new_refresh_token and new_refresh_token != refresh_token:
-        update_setting(db, "google_refresh_token", new_refresh_token)
-
-    return GoogleDocsExportResponse(
-        document_id=result.get("document_id"),
-        url=result.get("url"),
-        auth_url=result.get("auth_url"),
     )

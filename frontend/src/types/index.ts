@@ -36,6 +36,7 @@ export type HistoryItem = {
   label: string | null;
   created_at: string;
   thumbnail_base64: string | null;
+  has_thumbnail?: boolean;
 };
 
 export type TranscriptBatchSuccess = {
@@ -68,7 +69,6 @@ export type TranscriptBatchError = {
 export type TranscriptBatchItem = TranscriptBatchSuccess | TranscriptBatchError;
 
 export type SettingsMap = {
-  google_refresh_token: string;
   gemini_api_key: string;
   onboarding_shown: string;
 };

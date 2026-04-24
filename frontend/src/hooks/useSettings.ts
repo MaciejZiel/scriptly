@@ -5,10 +5,11 @@ import { normalizeApiError } from "@/lib/utils";
 import type { ApiError, SettingsMap } from "@/types";
 
 const DEFAULT_SETTINGS: SettingsMap = {
-  google_refresh_token: "",
   gemini_api_key: "",
   onboarding_shown: "false",
 };
+
+export type SaveSettingOptions = { allowClear?: boolean };
 
 export function useSettings() {
   const [settings, setSettings] = useState<SettingsMap>(DEFAULT_SETTINGS);
@@ -28,21 +29,24 @@ export function useSettings() {
     }
   }, []);
 
-  const saveSetting = useCallback(async (key: keyof SettingsMap, value: string) => {
-    setSavingKey(key);
-    setError(null);
-    try {
-      const updatedSettings = await patchSetting(key, value);
-      setSettings(updatedSettings);
-      return updatedSettings;
-    } catch (nextError) {
-      const normalizedError = normalizeApiError(nextError);
-      setError(normalizedError);
-      throw normalizedError;
-    } finally {
-      setSavingKey(null);
-    }
-  }, []);
+  const saveSetting = useCallback(
+    async (key: keyof SettingsMap, value: string, options: SaveSettingOptions = {}) => {
+      setSavingKey(key);
+      setError(null);
+      try {
+        const updatedSettings = await patchSetting(key, value, { allowClear: options.allowClear });
+        setSettings(updatedSettings);
+        return updatedSettings;
+      } catch (nextError) {
+        const normalizedError = normalizeApiError(nextError);
+        setError(normalizedError);
+        throw normalizedError;
+      } finally {
+        setSavingKey(null);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     void refreshSettings();
