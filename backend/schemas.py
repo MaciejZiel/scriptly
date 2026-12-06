@@ -20,7 +20,6 @@ class TranscriptSegment(BaseModel):
 
 class TranscriptBatchRequest(BaseModel):
     urls: list[str] = Field(min_length=1)
-    include_timestamps: bool = True
 
 
 class TranscriptSuccessResponse(BaseModel):
@@ -38,7 +37,7 @@ class TranscriptSuccessResponse(BaseModel):
     label: str | None = None
     notes: str | None = None
     summary: str | None = None
-    thumbnail_base64: str | None = None
+    has_thumbnail: bool = False
     video_published_at: datetime | None = None
     created_at: datetime
     updated_at: datetime | None = None

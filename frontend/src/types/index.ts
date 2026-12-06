@@ -53,7 +53,7 @@ export type TranscriptBatchSuccess = {
   label: string | null;
   notes: string | null;
   summary: string | null;
-  thumbnail_base64: string | null;
+  has_thumbnail: boolean;
   created_at: string;
 };
 

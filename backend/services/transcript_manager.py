@@ -13,7 +13,7 @@ from models import TranscriptRecord
 from schemas import TranscriptSegment
 from services.transcript import Segments, fetch_captions_from_info, fetch_transcript_via_api
 from services.youtube import download_thumbnail, extract_video_info, metadata_from_info
-from utils import encode_thumbnail, extract_video_id, json_dump_segments, json_load_segments, segments_to_text
+from utils import extract_video_id, json_dump_segments, json_load_segments, segments_to_text
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +183,7 @@ def build_success_response(record: TranscriptRecord) -> dict[str, object]:
         "label": record.label,
         "notes": record.notes,
         "summary": record.summary,
-        "thumbnail_base64": encode_thumbnail(record.thumbnail_blob),
+        "has_thumbnail": bool(record.thumbnail_blob),
         "video_published_at": record.video_published_at,
         "created_at": record.created_at,
         "updated_at": record.updated_at,

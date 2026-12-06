@@ -46,7 +46,7 @@ const api = axios.create({
 export async function fetchTranscriptBatch(urls: string[]) {
   const response = await api.post<TranscriptBatchItem[]>(
     "/transcript/batch",
-    { urls, include_timestamps: true },
+    { urls },
     { timeout: REQUEST_TIMEOUTS.batch },
   );
   return response.data;

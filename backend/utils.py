@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import json
 import math
 import re
@@ -79,12 +78,6 @@ def json_load_segments(raw_json: str) -> list[TranscriptSegment]:
 
 def json_dump_segments(segments: list[dict[str, float | str]]) -> str:
     return json.dumps(segments, ensure_ascii=False)
-
-
-def encode_thumbnail(data: bytes | None) -> str | None:
-    if not data:
-        return None
-    return base64.b64encode(data).decode("ascii")
 
 
 def mask_setting_value(value: str) -> str:

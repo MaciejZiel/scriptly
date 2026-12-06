@@ -259,6 +259,8 @@ def test_batch_endpoint_saves_a_fetched_transcript(client: TestClient, monkeypat
     [item] = response.json()
     assert item["status"] == "success"
     assert item["title"] == "A real title"
+    assert item["has_thumbnail"] is True
+    assert "thumbnail_base64" not in item
     assert client.get("/history").json()[0]["has_thumbnail"] is True
 
 

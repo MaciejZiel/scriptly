@@ -29,7 +29,7 @@ function success(url: string, id: number): TranscriptBatchSuccess {
     label: null,
     notes: null,
     summary: null,
-    thumbnail_base64: null,
+    has_thumbnail: false,
     created_at: "2026-12-01T12:00:00",
   };
 }
