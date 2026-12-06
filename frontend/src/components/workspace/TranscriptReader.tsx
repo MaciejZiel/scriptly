@@ -223,9 +223,9 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
                 <span className="hidden sm:inline">Export</span>
               </Button>
               {onOpenTools ? (
-                <Button className="xl:hidden" onClick={onOpenTools} size="sm" variant="outline">
+                <Button aria-label="Tools" className="max-sm:w-10 max-sm:px-0 xl:hidden" onClick={onOpenTools} size="sm" variant="outline">
                   <PanelRight aria-hidden size={15} />
-                  Tools
+                  <span className="hidden sm:inline">Tools</span>
                 </Button>
               ) : null}
             </div>
