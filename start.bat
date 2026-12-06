@@ -11,7 +11,7 @@ echo Starting Scriptly...
 
 python --version >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: Python 3.10+ is required but not installed.
+    echo ERROR: Python 3.11+ is required but not installed.
     echo Download from https://python.org
     pause
     exit /b 1
@@ -74,7 +74,7 @@ for /f %%i in ('powershell -NoProfile -Command "$process = Start-Process powersh
 echo %FRONTEND_PID%>"%PID_DIR%\frontend.pid"
 
 echo.
-echo First backend install may take a while because yt-dlp, reportlab, Google and Notion dependencies are installed here.
+echo The first backend install takes a while: faster-whisper and yt-dlp are large.
 echo.
 echo Scriptly is starting...
 timeout /t 4 /nobreak >nul
