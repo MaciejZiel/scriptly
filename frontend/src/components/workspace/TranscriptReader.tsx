@@ -74,7 +74,11 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
 
   function timecode(seconds: number) {
     const label = formatTimecode(seconds);
-    const className = "select-none pt-[0.2rem] text-right font-mono text-meta tabular-nums text-muted-foreground";
+    const className = cn(
+      "select-none pt-[0.2rem] font-mono text-meta tabular-nums text-muted-foreground",
+      // Paragraph view on phones puts the time above the text, so the text keeps the full width.
+      view === "paragraphs" ? "justify-self-start sm:justify-self-end" : "text-right",
+    );
     if (!isYouTube) return <span className={className}>{label}</span>;
     return (
       <a
@@ -100,7 +104,7 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
   } else {
     body = shownParagraphs.map((paragraph) => (
       <div
-        className={cn("grid gap-x-4 pb-5", view === "paragraphs" && "grid-cols-[3.5rem_1fr] sm:grid-cols-[4.5rem_1fr]")}
+        className={cn("grid gap-x-4 pb-5", view === "paragraphs" && "sm:grid-cols-[4.5rem_1fr]")}
         key={`${paragraph[0].start}-${paragraph.length}`}
       >
         {view === "paragraphs" ? timecode(paragraph[0].start) : null}

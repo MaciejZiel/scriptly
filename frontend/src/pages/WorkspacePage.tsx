@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Library } from "lucide-react";
+import { ChevronUp, Library, Plus } from "lucide-react";
 
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { finishedTranscripts, useQueue } from "@/hooks/useQueue";
 import { useSettings } from "@/hooks/useSettings";
 import { useTranscript } from "@/hooks/useTranscript";
 import { apiBaseUrl, type ExportKind } from "@/lib/api";
-import { BACKEND_UNREACHABLE } from "@/lib/utils";
+import { BACKEND_UNREACHABLE, cn } from "@/lib/utils";
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -42,12 +42,15 @@ export function WorkspacePage() {
   const [exporting, setExporting] = useState<ExportKind | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [links, setLinks] = useState("");
+  // Phones fold the composer away while reading; there is no room for both.
+  const [composerOpen, setComposerOpen] = useState(false);
   const [toolsTab, setToolsTab] = useState<ToolsTab>("notes");
   const [refreshedIds, setRefreshedIds] = useState<ReadonlySet<number>>(new Set());
 
   const { items, search, selectedId, selectedItem, loadHistory, selectHistoryItem } = history;
   const backendDown = history.error?.error_type === BACKEND_UNREACHABLE;
   const deleteTarget = items.find((item) => item.id === deleteId) ?? null;
+  const composerFolded = selectedItem !== null && !composerOpen;
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadHistory(search), 250);
@@ -62,12 +65,20 @@ export function WorkspacePage() {
   const openTranscript = useCallback(
     (id: number) => {
       setLibraryOpen(false);
+      setComposerOpen(false);
       void selectHistoryItem(id);
     },
     [selectHistoryItem],
   );
 
+  function focusComposer() {
+    setComposerOpen(true);
+    // Wait a frame so a folded composer is visible before it takes focus.
+    requestAnimationFrame(() => document.getElementById("composer-links")?.focus());
+  }
+
   async function handleSubmit(urls: string[], files: File[]) {
+    setComposerOpen(false);
     const known = new Set(items.map((item) => item.id));
     const settled = (await Promise.all([queue.enqueue(urls), queue.enqueueFiles(files)])).flat();
     const done = finishedTranscripts(settled);
@@ -85,7 +96,7 @@ export function WorkspacePage() {
     if (item?.retry.kind !== "url") return;
     setLinks((current) => [current.trim(), item.retry.kind === "url" ? item.retry.url : ""].filter(Boolean).join("\n"));
     queue.removeItem(queueId);
-    document.getElementById("composer-links")?.focus();
+    focusComposer();
   }
 
   async function handleRetry(queueId: string) {
@@ -190,7 +201,20 @@ export function WorkspacePage() {
             Library
           </Button>
           <span className="flex-1 text-center text-base font-bold tracking-tight">Scriptly</span>
-          <span aria-hidden className="w-[6.5rem]" />
+          <div className="flex w-[6.5rem] justify-end">
+            {selectedItem && !backendDown ? (
+              <Button
+                aria-controls="composer"
+                aria-expanded={!composerFolded}
+                className="sm:hidden"
+                onClick={() => (composerFolded ? focusComposer() : setComposerOpen(false))}
+                variant="ghost"
+              >
+                {composerFolded ? <Plus aria-hidden size={18} /> : <ChevronUp aria-hidden size={18} />}
+                Add
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         {backendDown ? (
@@ -200,10 +224,17 @@ export function WorkspacePage() {
         ) : (
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
-              <div className="shrink-0 border-b bg-muted/60">
+              <div
+                className={cn(
+                  "shrink-0 border-b bg-muted/60",
+                  composerFolded && queue.items.length === 0 && !history.error && "max-sm:hidden",
+                )}
+              >
                 <div className="mx-auto max-w-reader space-y-2 px-4 py-3 sm:px-8">
-                  <Composer links={links} onLinksChange={setLinks} onSubmit={(urls, files) => void handleSubmit(urls, files)} />
-                  <div className="max-h-48 overflow-y-auto">
+                  <div className={cn(composerFolded && "max-sm:hidden")} id="composer">
+                    <Composer links={links} onLinksChange={setLinks} onSubmit={(urls, files) => void handleSubmit(urls, files)} />
+                  </div>
+                  <div className="max-h-32 overflow-y-auto sm:max-h-48">
                     <QueueList
                       items={queue.items}
                       onDismiss={queue.removeItem}
