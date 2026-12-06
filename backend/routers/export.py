@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import unicodedata
+from urllib.parse import quote
+
 from fastapi import APIRouter, Response
 
 from database import DbSession
@@ -22,15 +25,29 @@ def _get_body_text(record: TranscriptRecord, include_timestamps: bool) -> str:
 
 def _filename_slug(title: str) -> str:
     keep = "".join(character if character.isalnum() or character in {"-", "_"} else "-" for character in title.lower())
-    return "-".join(part for part in keep.split("-") if part) or "transcript"
+    return "-".join(part for part in keep.split("-") if part)
+
+
+def _ascii_fallback(slug: str) -> str:
+    # NFKD splits "ż" into "z" + a combining dot; "ł" has no decomposition, so map it by hand.
+    decomposed = unicodedata.normalize("NFKD", slug.replace("ł", "l"))
+    ascii_only = decomposed.encode("ascii", "ignore").decode("ascii")
+    return "-".join(part for part in ascii_only.split("-") if part)
+
+
+def _content_disposition(title: str, extension: str) -> str:
+    slug = _filename_slug(title) or "transcript"
+    ascii_name = f"{_ascii_fallback(slug) or 'transcript'}.{extension}"
+    utf8_name = quote(f"{slug}.{extension}")
+    # RFC 6266: old clients read filename=, everything current prefers filename*=.
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{utf8_name}"
 
 
 def _attachment(content: bytes, media_type: str, title: str, extension: str) -> Response:
-    filename = f"{_filename_slug(title)}.{extension}"
     return Response(
         content=content,
         media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": _content_disposition(title, extension)},
     )
 
 
