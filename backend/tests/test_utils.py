@@ -19,18 +19,34 @@ from utils import (
 @pytest.mark.parametrize(
     ("url", "expected_video_id"),
     [
-        ("https://www.youtube.com/watch?v=abc123", "abc123"),
-        ("https://youtu.be/xyz789", "xyz789"),
-        ("https://www.youtube.com/shorts/qwe456", "qwe456"),
+        ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+        ("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ&t=42s", "dQw4w9WgXcQ"),
+        ("https://youtu.be/dQw4w9WgXcQ?t=10", "dQw4w9WgXcQ"),
+        ("https://www.youtube.com/shorts/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+        ("https://www.youtube.com/live/dQw4w9WgXcQ?si=abc", "dQw4w9WgXcQ"),
+        ("https://www.youtube.com/embed/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+        ("https://music.youtube.com/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+        ("youtube.com/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQ"),
     ],
 )
 def test_extract_video_id_supported_urls(url: str, expected_video_id: str) -> None:
     assert extract_video_id(url) == expected_video_id
 
 
-def test_extract_video_id_raises_for_invalid_host() -> None:
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com/watch?v=dQw4w9WgXcQ",
+        "https://youtu.be/dQw4w9WgXcQ/extra",
+        "https://youtu.be/a/b",
+        "https://www.youtube.com/watch?v=short",
+        "https://www.youtube.com/playlist?list=PL123",
+        "https://www.youtube.com/@channel",
+    ],
+)
+def test_extract_video_id_rejects_anything_but_one_video(url: str) -> None:
     with pytest.raises(InvalidURLError):
-        extract_video_id("https://example.com/watch?v=abc123")
+        extract_video_id(url)
 
 
 def test_segments_to_text_with_timestamps_and_empty_entries() -> None:

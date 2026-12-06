@@ -9,33 +9,32 @@ from urllib.parse import parse_qs, urlparse
 from exceptions import InvalidURLError
 from schemas import TranscriptSegment
 
-YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
+YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
+VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+# Path prefixes that are followed by exactly one video id: /shorts/<id>, /live/<id>, /embed/<id>.
+VIDEO_PATH_PREFIXES = ("shorts", "live", "embed")
 MASK_RE = re.compile(r"^(.{4})\*+$")
 
 
 def extract_video_id(url: str) -> str:
-    parsed = urlparse(url.strip())
-    host = parsed.netloc.lower()
+    raw = url.strip()
+    parsed = urlparse(raw if "://" in raw else f"https://{raw}")
+    host = (parsed.hostname or "").lower()
+    parts = [part for part in parsed.path.split("/") if part]
 
-    if host not in YOUTUBE_HOSTS:
-        raise InvalidURLError("Please enter a valid YouTube URL.", details=url)
+    candidate = ""
+    if host == "youtu.be" and len(parts) == 1:
+        candidate = parts[0]
+    elif host in YOUTUBE_HOSTS:
+        if parts == ["watch"]:
+            candidate = parse_qs(parsed.query).get("v", [""])[0]
+        elif len(parts) == 2 and parts[0] in VIDEO_PATH_PREFIXES:
+            candidate = parts[1]
 
-    if host == "youtu.be":
-        video_id = parsed.path.strip("/")
-        if video_id:
-            return video_id
-
-    if parsed.path == "/watch":
-        candidate = parse_qs(parsed.query).get("v", [""])[0]
-        if candidate:
-            return candidate
-
-    if parsed.path.startswith("/shorts/"):
-        candidate = parsed.path.split("/", maxsplit=2)[2]
-        if candidate:
-            return candidate
-
-    raise InvalidURLError("Please enter a valid YouTube URL.", details=url)
+    # Every YouTube video id is 11 characters from this alphabet.
+    if not VIDEO_ID_RE.fullmatch(candidate):
+        raise InvalidURLError("Please enter a link to a single YouTube video.", details=url)
+    return candidate
 
 
 def segments_to_text(segments: list[TranscriptSegment], include_timestamps: bool = False) -> str:
