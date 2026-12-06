@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronUp, Library, Plus } from "lucide-react";
 
 import { ErrorNote } from "@/components/ErrorNote";
@@ -14,7 +14,7 @@ import { QueueList } from "@/components/workspace/QueueList";
 import { ToolsPanel, type ToolsPanelProps, type ToolsTab } from "@/components/workspace/ToolsPanel";
 import { TranscriptReader } from "@/components/workspace/TranscriptReader";
 import { useHistory } from "@/hooks/useHistory";
-import { finishedTranscripts, useQueue } from "@/hooks/useQueue";
+import { finishedTranscripts, type QueueItem, useQueue } from "@/hooks/useQueue";
 import { useSettings } from "@/hooks/useSettings";
 import { useTranscript } from "@/hooks/useTranscript";
 import { apiBaseUrl, type ExportKind } from "@/lib/api";
@@ -51,6 +51,9 @@ export function WorkspacePage() {
   const backendDown = history.error?.error_type === BACKEND_UNREACHABLE;
   const deleteTarget = items.find((item) => item.id === deleteId) ?? null;
   const composerFolded = selectedItem !== null && !composerOpen;
+  // Read when a batch settles, to see whether the user opened something else meanwhile.
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadHistory(search), 250);
@@ -61,6 +64,9 @@ export function WorkspacePage() {
   useEffect(() => {
     if (selectedId === null && items.length > 0) void selectHistoryItem(items[0].id);
   }, [items, selectedId, selectHistoryItem]);
+
+  // Each transcript starts on Notes; Export only switches the tab for the one in front of you.
+  useEffect(() => setToolsTab("notes"), [selectedId]);
 
   const openTranscript = useCallback(
     (id: number) => {
@@ -77,17 +83,21 @@ export function WorkspacePage() {
     requestAnimationFrame(() => document.getElementById("composer-links")?.focus());
   }
 
+  /** Shows the first new transcript, unless the user opened another one while the batch ran. */
+  async function showFinished(settled: QueueItem[], selectedAtStart: number | null) {
+    const done = finishedTranscripts(settled);
+    if (done.length === 0) return;
+    await loadHistory(search);
+    if (selectedAtStart === null || selectedIdRef.current === selectedAtStart) await selectHistoryItem(done[0].id);
+  }
+
   async function handleSubmit(urls: string[], files: File[]) {
     setComposerOpen(false);
-    const known = new Set(items.map((item) => item.id));
+    const selectedAtStart = selectedIdRef.current;
     const settled = (await Promise.all([queue.enqueue(urls), queue.enqueueFiles(files)])).flat();
-    const done = finishedTranscripts(settled);
-    const refreshed = done.filter((item) => known.has(item.id)).map((item) => item.id);
+    const refreshed = finishedTranscripts(settled).filter((item) => item.already_saved).map((item) => item.id);
     if (refreshed.length > 0) setRefreshedIds((current) => new Set([...current, ...refreshed]));
-    if (done.length > 0) {
-      await loadHistory(search);
-      await selectHistoryItem(done[0].id);
-    }
+    await showFinished(settled, selectedAtStart);
   }
 
   // A link YouTube can't use goes back into the box to be fixed, instead of a Retry that would fail again.
@@ -100,11 +110,8 @@ export function WorkspacePage() {
   }
 
   async function handleRetry(queueId: string) {
-    const done = finishedTranscripts(await queue.retryItem(queueId));
-    if (done.length > 0) {
-      await loadHistory(search);
-      await selectHistoryItem(done[0].id);
-    }
+    const selectedAtStart = selectedIdRef.current;
+    await showFinished(await queue.retryItem(queueId), selectedAtStart);
   }
 
   async function handleRetryBackend() {
