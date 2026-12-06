@@ -19,7 +19,7 @@ if errorlevel 1 (
 
 node --version >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: Node.js 18+ is required but not installed.
+    echo ERROR: Node.js 20.19+ is required but not installed.
     echo Download from https://nodejs.org
     pause
     exit /b 1
