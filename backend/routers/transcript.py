@@ -1,21 +1,23 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, File, UploadFile
 
-from database import get_db
+from database import DbSession
 from exceptions import ScriptlyError
 from schemas import TranscriptBatchItem, TranscriptBatchRequest
-from services.local_media import ingest_uploaded_media
+from services.local_media import MAX_UPLOAD_REQUEST_BYTES, ingest_uploaded_media
 from services.transcript_manager import (
     build_success_response,
     fetch_remote_transcript_payload,
     upsert_transcript_record,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -23,28 +25,34 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/transcript", tags=["transcript"])
 
 
-# Coalesces concurrent fetches of the same URL. Without this, sending the same
-# link twice (common when users hit "Process" after a stuck queue) doubles the
-# load on YouTube and can race on the upsert.
-_URL_LOCKS: dict[str, asyncio.Lock] = {}
+# YouTube starts rate limiting quickly, so a pasted list of 30 links is fetched a few at a time.
+MAX_PARALLEL_FETCHES = 3
+
+# Two batches asking for the same URL at once (e.g. the button clicked again while the first
+# request is still running) fetch it one after the other rather than hitting YouTube twice in
+# parallel. The upsert happens later, outside the lock; upsert_transcript_record recovers from
+# a duplicate insert on its own. Entries are reference counted so the dict only holds URLs in flight.
+_URL_LOCKS: dict[str, tuple[asyncio.Lock, int]] = {}
 
 
-def _lock_for(url: str) -> asyncio.Lock:
-    lock = _URL_LOCKS.get(url)
-    if lock is None:
-        lock = asyncio.Lock()
-        _URL_LOCKS[url] = lock
-    return lock
+@asynccontextmanager
+async def _url_lock(url: str) -> AsyncIterator[None]:
+    lock, users = _URL_LOCKS.get(url, (asyncio.Lock(), 0))
+    _URL_LOCKS[url] = (lock, users + 1)
+    try:
+        async with lock:
+            yield
+    finally:
+        lock, users = _URL_LOCKS[url]
+        if users == 1:
+            del _URL_LOCKS[url]
+        else:
+            _URL_LOCKS[url] = (lock, users - 1)
 
 
-async def _fetch_single(url: str):
-    async with _lock_for(url):
-        try:
-            return await fetch_remote_transcript_payload(url)
-        finally:
-            # Lazy cleanup keeps the dict from growing indefinitely.
-            if _URL_LOCKS.get(url) is not None and not _URL_LOCKS[url].locked():
-                _URL_LOCKS.pop(url, None)
+async def _fetch_single(url: str, slots: asyncio.Semaphore | None = None) -> dict[str, object]:
+    async with _url_lock(url), slots or contextlib.nullcontext():
+        return await fetch_remote_transcript_payload(url)
 
 
 def _error_entry(url: str, exc: Exception) -> dict[str, object]:
@@ -62,8 +70,8 @@ def _error_entry(url: str, exc: Exception) -> dict[str, object]:
         "status": "error",
         "url": url,
         "error_type": "InternalServerError",
-        "message": "An unexpected error occurred while processing this item.",
-        "details": str(exc),
+        "message": "An unexpected error occurred while processing this item. The backend log has the traceback.",
+        "details": "",
     }
 
 
@@ -80,15 +88,16 @@ def _dedupe_urls(urls: list[str]) -> list[str]:
 
 
 @router.post("/batch", response_model=list[TranscriptBatchItem])
-async def fetch_transcripts(payload: TranscriptBatchRequest, db: Session = Depends(get_db)) -> list[dict[str, object]]:
+async def fetch_transcripts(payload: TranscriptBatchRequest, db: DbSession) -> list[dict[str, object]]:
     unique_urls = _dedupe_urls(list(payload.urls))
     if not unique_urls:
         return []
 
     results: list[dict[str, object]] = []
 
+    slots = asyncio.Semaphore(MAX_PARALLEL_FETCHES)
     remote_results = await asyncio.gather(
-        *(_fetch_single(url) for url in unique_urls),
+        *(_fetch_single(url, slots) for url in unique_urls),
         return_exceptions=True,
     )
 
@@ -98,19 +107,19 @@ async def fetch_transcripts(payload: TranscriptBatchRequest, db: Session = Depen
             continue
 
         try:
-            record = upsert_transcript_record(db, remote_result)
-            results.append(build_success_response(record))
-        except Exception as exc:  # noqa: BLE001 - never let a single bad DB op sink the batch
+            record, already_saved = await asyncio.to_thread(upsert_transcript_record, db, remote_result)
+            results.append(build_success_response(record, already_saved=already_saved))
+        except Exception as exc:  # one bad row should not sink the whole batch
             db.rollback()
             results.append(_error_entry(url, exc))
 
     return results
 
 
-@router.post("/upload", response_model=list[TranscriptBatchItem])
+@router.post("/upload", response_model=list[TranscriptBatchItem], max_body_size=MAX_UPLOAD_REQUEST_BYTES)
 async def upload_transcripts(
-    files: list[UploadFile] = File(...),
-    db: Session = Depends(get_db),
+    files: Annotated[list[UploadFile], File()],
+    db: DbSession,
 ) -> list[dict[str, object]]:
     results: list[dict[str, object]] = []
 
@@ -118,9 +127,9 @@ async def upload_transcripts(
         file_label = source_file.filename or "upload"
         try:
             local_payload = await ingest_uploaded_media(source_file)
-            record = upsert_transcript_record(db, local_payload)
-            results.append(build_success_response(record))
-        except Exception as exc:  # noqa: BLE001
+            record, already_saved = await asyncio.to_thread(upsert_transcript_record, db, local_payload)
+            results.append(build_success_response(record, already_saved=already_saved))
+        except Exception as exc:  # report per file, keep going
             db.rollback()
             results.append(_error_entry(file_label, exc))
 

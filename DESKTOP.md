@@ -8,12 +8,13 @@ This repo is now prepared for a desktop wrapper, but it does not yet contain a b
 - `backend/desktop_main.py` starts the FastAPI backend in desktop mode.
 - Desktop mode stores data outside the repo directory.
 - `backend/scriptly_backend.spec` packages the backend as a native sidecar with PyInstaller.
-- `frontend/src/lib/api.ts` can resolve the backend URL from:
-  - `window.__SCRIPTLY_API_URL__`
-  - `window.__SCRIPTLY_DESKTOP_RUNTIME__.apiUrl`
-  - `localStorage["scriptly.apiUrl"]`
-  - `?apiUrl=...`
-  - `VITE_API_URL`
+- `frontend/src/lib/api.ts` resolves the backend URL from, in order:
+  - `window.__SCRIPTLY_API_URL__` or `window.__SCRIPTLY_DESKTOP_RUNTIME__.apiUrl`, injected by
+    the shell; only loopback URLs (`127.0.0.1` / `localhost`) are accepted
+  - `VITE_API_URL` at build time, then `http://localhost:8000`
+
+  There is deliberately no `?apiUrl=` or localStorage override: the API stores the Gemini
+  key, and a crafted link should not be able to point the app at another host.
 
 ## Backend sidecar build
 

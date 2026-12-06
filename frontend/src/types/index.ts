@@ -22,7 +22,7 @@ export type TranscriptRecord = {
   video_published_at: string | null;
   created_at: string;
   updated_at: string;
-  thumbnail_base64: string | null;
+  has_thumbnail: boolean;
 };
 
 export type HistoryItem = {
@@ -35,12 +35,13 @@ export type HistoryItem = {
   language: string;
   label: string | null;
   created_at: string;
-  thumbnail_base64: string | null;
-  has_thumbnail?: boolean;
+  has_thumbnail: boolean;
 };
 
 export type TranscriptBatchSuccess = {
   id: number;
+  /** The video was in the library before; this fetch refreshed it. */
+  already_saved: boolean;
   status: "success";
   url: string;
   source_type: "youtube" | "audio" | "video" | string;
@@ -54,7 +55,7 @@ export type TranscriptBatchSuccess = {
   label: string | null;
   notes: string | null;
   summary: string | null;
-  thumbnail_base64: string | null;
+  has_thumbnail: boolean;
   created_at: string;
 };
 
@@ -70,7 +71,6 @@ export type TranscriptBatchItem = TranscriptBatchSuccess | TranscriptBatchError;
 
 export type SettingsMap = {
   gemini_api_key: string;
-  onboarding_shown: string;
 };
 
 export type ApiError = {

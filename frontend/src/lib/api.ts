@@ -10,30 +10,45 @@ import type {
 
 export type ExportKind = "txt" | "pdf" | "docx";
 
-function resolveApiBaseUrl() {
-  if (typeof window === "undefined") {
-    return import.meta.env.VITE_API_URL || "http://localhost:8000";
-  }
+const DEFAULT_API_URL = "http://localhost:8000";
+const LOOPBACK_URL = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/;
 
-  const runtimeApiUrl =
-    window.__SCRIPTLY_API_URL__ ||
-    window.__SCRIPTLY_DESKTOP_RUNTIME__?.apiUrl ||
-    window.localStorage.getItem("scriptly.apiUrl") ||
-    new URLSearchParams(window.location.search).get("apiUrl");
+/**
+ * The desktop shell starts the backend on a free port and injects it before the page loads.
+ * Nothing else may override the URL: requests carry the Gemini key setting, so a value read
+ * from the query string or localStorage would let a crafted link point the app elsewhere.
+ */
+export function resolveApiBaseUrl() {
+  const fallback = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
+  if (typeof window === "undefined") return fallback;
 
-  return runtimeApiUrl || import.meta.env.VITE_API_URL || "http://localhost:8000";
+  const injected = window.__SCRIPTLY_API_URL__ || window.__SCRIPTLY_DESKTOP_RUNTIME__?.apiUrl;
+  return injected && LOOPBACK_URL.test(injected) ? injected : fallback;
 }
+
+// Milliseconds. 0 means no limit: local Whisper on a long recording can take longer than any
+// sensible timeout, and the queue shows elapsed time instead.
+export const REQUEST_TIMEOUTS = {
+  default: 30_000,
+  batch: 10 * 60_000,
+  upload: 0,
+  // Up to 20 chunk summaries plus a merge, each allowed 60 s by the backend.
+  summarize: 22 * 60_000,
+  translate: 10 * 60_000,
+  export: 2 * 60_000,
+} as const;
 
 const api = axios.create({
   baseURL: resolveApiBaseUrl(),
-  timeout: 60000,
+  timeout: REQUEST_TIMEOUTS.default,
 });
 
 export async function fetchTranscriptBatch(urls: string[]) {
-  const response = await api.post<TranscriptBatchItem[]>("/transcript/batch", {
-    urls,
-    include_timestamps: true,
-  });
+  const response = await api.post<TranscriptBatchItem[]>(
+    "/transcript/batch",
+    { urls },
+    { timeout: REQUEST_TIMEOUTS.batch },
+  );
   return response.data;
 }
 
@@ -45,7 +60,7 @@ export async function uploadTranscriptFiles(files: File[]) {
 
   const response = await api.post<TranscriptBatchItem[]>("/transcript/upload", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-    timeout: 0,
+    timeout: REQUEST_TIMEOUTS.upload,
   });
   return response.data;
 }
@@ -72,12 +87,16 @@ export async function deleteHistoryItem(id: number) {
 }
 
 export async function translateTranscript(id: number, direction: "pl_to_en" | "en_to_pl") {
-  const response = await api.post<{ translated_text: string }>("/translate", { id, direction });
+  const response = await api.post<{ translated_text: string }>(
+    "/translate",
+    { id, direction },
+    { timeout: REQUEST_TIMEOUTS.translate },
+  );
   return response.data;
 }
 
 export async function summarizeTranscript(id: number) {
-  const response = await api.post<{ summary: string }>("/summarize", { id });
+  const response = await api.post<{ summary: string }>("/summarize", { id }, { timeout: REQUEST_TIMEOUTS.summarize });
   return response.data;
 }
 
@@ -99,6 +118,10 @@ export async function patchSetting(
   return response.data.settings;
 }
 
+export function apiBaseUrl(): string {
+  return (api.defaults.baseURL ?? "").replace(/\/$/, "");
+}
+
 export function buildThumbnailUrl(id: number): string {
   const base = (api.defaults.baseURL ?? "").replace(/\/$/, "");
   return `${base}/history/${id}/thumbnail`;
@@ -118,7 +141,7 @@ export async function exportTranscript(kind: ExportKind, id: number, includeTime
     const response = await api.post(
       `/export/${kind}`,
       { id, include_timestamps: includeTimestamps },
-      { responseType: "blob" },
+      { responseType: "blob", timeout: REQUEST_TIMEOUTS.export },
     );
     return response.data as Blob;
   } catch (rawError) {

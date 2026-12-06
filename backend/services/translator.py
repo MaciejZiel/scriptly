@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
 import time
-from typing import Iterable
+from collections.abc import Iterable
 
-from exceptions import NetworkError, UnsupportedLanguageError
+from deep_translator import GoogleTranslator
 
+from exceptions import NetworkError, TranscriptTooLongError, UnsupportedLanguageError
 
 logger = logging.getLogger(__name__)
 
@@ -169,25 +169,20 @@ def _translate_chunk(translator, chunk: str) -> str:
     )
 
 
-def _translate_sync(text: str, direction: str) -> str:
+def translate_text(text: str, direction: str) -> str:
     if direction not in SUPPORTED_DIRECTIONS:
         raise UnsupportedLanguageError("Unsupported translation direction.", details=direction)
 
     source, target = SUPPORTED_DIRECTIONS[direction]
-
-    try:
-        from deep_translator import GoogleTranslator
-    except ImportError as exc:
-        raise NetworkError("deep-translator is not installed.", details=str(exc)) from exc
 
     chunks = _build_chunks(text)
     if not chunks:
         return ""
 
     if len(chunks) > MAX_CHUNKS_PER_CALL:
-        raise UnsupportedLanguageError(
-            "Transcript is too long to translate in one pass.",
-            details=f"{len(chunks)} chunks > limit {MAX_CHUNKS_PER_CALL}.",
+        raise TranscriptTooLongError(
+            "This transcript is too long to translate.",
+            details=f"{len(chunks)} parts, the limit is {MAX_CHUNKS_PER_CALL}.",
         )
 
     try:
@@ -214,7 +209,3 @@ def _iterate_with_throttle(chunks: Iterable[str]) -> Iterable[str]:
         if idx > 0 and INTER_CHUNK_DELAY_SECONDS > 0:
             time.sleep(INTER_CHUNK_DELAY_SECONDS)
         yield chunk
-
-
-async def translate_text(text: str, direction: str) -> str:
-    return await asyncio.to_thread(_translate_sync, text, direction)

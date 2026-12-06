@@ -1,18 +1,28 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 
-from config import get_settings
-from exceptions import NetworkError, NoApiKeyError, RateLimitError, UnsupportedLanguageError
+import requests
 
+from config import get_settings
+from exceptions import (
+    NetworkError,
+    NoApiKeyError,
+    RateLimitError,
+    TranscriptTooLongError,
+    UnsupportedLanguageError,
+)
 
 logger = logging.getLogger(__name__)
 
 
+GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 GEMINI_REQUEST_TIMEOUT_SECONDS = 60
 GEMINI_MAX_WORDS_PER_CHUNK = 850
-GEMINI_MAX_INPUT_CHUNKS = 20  # chunked summary + final merge → safety limit
+# Long transcripts are summarized part by part and then merged, so the cap bounds the
+# number of Gemini calls per summary (20 parts + 1 merge).
+GEMINI_MAX_INPUT_CHUNKS = 20
+SUMMARY_LANGUAGES = {"en": "English", "pl": "Polish"}
 
 
 def _split_into_chunks(text: str, max_words: int = GEMINI_MAX_WORDS_PER_CHUNK) -> list[str]:
@@ -47,22 +57,27 @@ def _extract_gemini_error(response_text: str) -> str:
     return text
 
 
-def _summarize_with_gemini(text: str, api_key: str) -> str:
-    try:
-        import requests
-    except ImportError as exc:
-        raise NetworkError("requests is not installed.", details=str(exc)) from exc
-
-    settings = get_settings()
-    api_url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{settings.gemini_summarization_model}:generateContent?key={api_key}"
-    )
-    prompt = (
-        "Summarize the following English transcript in 4-7 concise bullet points. "
-        "Keep it factual, readable, and avoid filler.\n\n"
+def _chunk_prompt(text: str, language_name: str) -> str:
+    return (
+        "Summarize the following transcript in 4-7 concise bullet points. "
+        f"Keep it factual, readable, and avoid filler. Write the summary in {language_name}.\n\n"
         f"Transcript:\n{text}"
     )
+
+
+def _merge_prompt(partial_summaries: str, language_name: str) -> str:
+    return (
+        "The notes below summarize consecutive parts of one transcript. "
+        f"Merge them into 4-7 concise bullet points covering the whole thing. Write them in {language_name}.\n\n"
+        f"Notes:\n{partial_summaries}"
+    )
+
+
+def _call_gemini(prompt: str, api_key: str) -> str:
+    settings = get_settings()
+    # The key goes in a header: requests includes the full URL in exception messages,
+    # so a ?key= query parameter would end up in logs and API error details.
+    api_url = f"{GEMINI_API_BASE}/{settings.gemini_summarization_model}:generateContent"
     payload = {
         "contents": [
             {
@@ -79,19 +94,18 @@ def _summarize_with_gemini(text: str, api_key: str) -> str:
     }
 
     try:
-        response = requests.post(api_url, json=payload, timeout=GEMINI_REQUEST_TIMEOUT_SECONDS)
+        response = requests.post(
+            api_url,
+            json=payload,
+            headers={"x-goog-api-key": api_key},
+            timeout=GEMINI_REQUEST_TIMEOUT_SECONDS,
+        )
     except requests.Timeout as exc:
-        raise NetworkError(
-            "Gemini request timed out. Try again in a moment.",
-            details=str(exc),
-        ) from exc
+        raise NetworkError("Gemini request timed out. Try again in a moment.", details="timeout") from exc
     except requests.ConnectionError as exc:
-        raise NetworkError(
-            "Cannot reach Gemini. Check your internet connection.",
-            details=str(exc),
-        ) from exc
+        raise NetworkError("Cannot reach Gemini. Check your internet connection.", details="connection error") from exc
     except requests.RequestException as exc:
-        raise NetworkError("Gemini summarization request failed.", details=str(exc)) from exc
+        raise NetworkError("Gemini summarization request failed.", details=type(exc).__name__) from exc
 
     status = response.status_code
     body_text = _extract_gemini_error(response.text)
@@ -137,12 +151,10 @@ def _summarize_with_gemini(text: str, api_key: str) -> str:
     return summary
 
 
-def _summarize_sync(text: str, language: str, gemini_api_key: str) -> str:
-    if not language.lower().startswith("en"):
-        raise UnsupportedLanguageError(
-            "Summary is only available for English transcripts in this version.",
-            details=language,
-        )
+def summarize_text(text: str, language: str, gemini_api_key: str) -> str:
+    language_name = SUMMARY_LANGUAGES.get(language.lower().split("-")[0])
+    if language_name is None:
+        raise UnsupportedLanguageError("Summaries work for English and Polish transcripts.", details=language)
 
     if not gemini_api_key:
         raise NoApiKeyError("Add a Gemini API key in Settings to use Gemini summaries.")
@@ -152,31 +164,22 @@ def _summarize_sync(text: str, language: str, gemini_api_key: str) -> str:
         return ""
 
     if len(chunks) > GEMINI_MAX_INPUT_CHUNKS:
-        raise UnsupportedLanguageError(
-            "Transcript is too long to summarize in a single pass.",
-            details=f"{len(chunks)} chunks > limit {GEMINI_MAX_INPUT_CHUNKS}.",
+        raise TranscriptTooLongError(
+            "This transcript is too long to summarize.",
+            details=f"{len(chunks)} parts, the limit is {GEMINI_MAX_INPUT_CHUNKS}.",
         )
 
     chunk_summaries: list[str] = []
     for index, chunk in enumerate(chunks):
         try:
-            chunk_summaries.append(_summarize_with_gemini(chunk, gemini_api_key))
-        except (NoApiKeyError, UnsupportedLanguageError):
-            raise
-        except RateLimitError:
-            # Rate limit after partial progress: keep what we have, but surface the error.
-            raise
+            chunk_summaries.append(_call_gemini(_chunk_prompt(chunk, language_name), gemini_api_key))
         except NetworkError as exc:
             raise NetworkError(
                 exc.message,
-                details=f"{exc.details} (failed at chunk {index + 1}/{len(chunks)})",
+                details=f"{exc.details} (failed at part {index + 1}/{len(chunks)})",
             ) from exc
 
     if len(chunk_summaries) == 1:
         return chunk_summaries[0]
 
-    return _summarize_with_gemini("\n".join(chunk_summaries), gemini_api_key)
-
-
-async def summarize_text(text: str, language: str, gemini_api_key: str) -> str:
-    return await asyncio.to_thread(_summarize_sync, text, language, gemini_api_key)
+    return _call_gemini(_merge_prompt("\n".join(chunk_summaries), language_name), gemini_api_key)

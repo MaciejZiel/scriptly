@@ -1,210 +1,160 @@
-import { useEffect, useState } from "react";
-import { Eye, EyeOff, Settings2 } from "lucide-react";
+import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
+import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 
-import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { useToast } from "@/components/ui/toast";
-import { Badge } from "@/components/ui/badge";
+import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
 import { useSettings } from "@/hooks/useSettings";
+import { type ThemePreference, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-type SettingDrafts = {
-  gemini_api_key: string;
-};
+const THEMES: { id: ThemePreference; label: string }[] = [
+  { id: "system", label: "Match system" },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+];
 
 export function SettingsPage() {
   const { settings, loading, error, savingKey, saveSetting } = useSettings();
+  const { preference, setPreference } = useTheme();
   const toast = useToast();
-  const [drafts, setDrafts] = useState<SettingDrafts>({
-    gemini_api_key: "",
-  });
-  const [revealKey, setRevealKey] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [reveal, setReveal] = useState(false);
 
-  useEffect(() => {
-    setDrafts({
-      gemini_api_key: "",
-    });
-  }, [settings.gemini_api_key]);
+  const savedKey = settings.gemini_api_key;
+  const saving = savingKey === "gemini_api_key";
 
-  async function saveApiKey() {
-    const value = drafts.gemini_api_key.trim();
-    if (!value) {
-      toast.error("Paste a Gemini key first or use Clear to remove it.");
-      return;
-    }
-    if (!/^[A-Za-z0-9_\-]{20,}$/.test(value)) {
-      // Heuristic — Gemini/AIza style keys are long & alphanumeric. Only warn, don't block.
-      toast.info("Key format looks unusual — saving anyway.");
-    }
+  async function saveKey(event: FormEvent) {
+    event.preventDefault();
+    const value = draft.trim();
+    if (!value) return;
     try {
       await saveSetting("gemini_api_key", value);
+      setDraft("");
       toast.success("Gemini key saved");
     } catch {
-      toast.error("Could not save key");
+      // useSettings keeps the error and the page shows it.
     }
   }
 
-  async function clearApiKey() {
-    if (!settings.gemini_api_key) return;
+  async function removeKey() {
     try {
       await saveSetting("gemini_api_key", "", { allowClear: true });
-      toast.success("Gemini key cleared");
+      toast.success("Gemini key removed");
     } catch {
-      toast.error("Could not clear key");
-    }
-  }
-
-  async function resetOnboarding() {
-    try {
-      await saveSetting("onboarding_shown", "false");
-      toast.success("Onboarding reset — reload to see the tour");
-    } catch {
-      toast.error("Could not reset onboarding");
+      // Shown by the ErrorNote below.
     }
   }
 
   return (
-    <div className="min-h-screen overflow-y-auto bg-background text-foreground">
-      <div className="mx-auto max-w-4xl space-y-10 px-6 py-10">
-        <div className="flex flex-col gap-4 border-b border-border/70 pb-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <h1 className="text-xl font-bold tracking-tight text-foreground">System Settings</h1>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-foreground/60">
-              Service Integrations and Environment Configuration
-            </p>
-          </div>
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-2xl px-4 pb-16 pt-6 sm:px-8 sm:pt-10">
+        <Link
+          className="-ml-2 inline-flex h-9 items-center gap-2 rounded px-2 text-sm text-muted-foreground hover:text-foreground"
+          to="/"
+        >
+          <ArrowLeft aria-hidden size={16} />
+          Back to transcripts
+        </Link>
+        <h1 className="mt-4 text-2xl font-semibold">Settings</h1>
 
-          <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <Button asChild size="sm" className="h-8 px-3 text-[11px] font-bold uppercase tracking-widest" variant="outline">
-              <Link to="/">Back to Workspace</Link>
+        <ErrorNote className="mt-6" error={error} />
+
+        <section aria-labelledby="gemini-heading" className="mt-8 border-t pt-6">
+          <h2 className="text-lg font-semibold" id="gemini-heading">
+            Gemini API key
+          </h2>
+          <p className="mt-1 max-w-prose text-base text-muted-foreground">
+            Summaries are written by Google Gemini (gemini-2.5-flash-lite) with your own key. You can create one for free
+            in Google AI Studio. Without a key everything else still works.
+          </p>
+
+          <p className="mt-4 text-sm">
+            {loading ? (
+              "Checking…"
+            ) : savedKey ? (
+              <>
+                A key is saved: <span className="font-mono">{savedKey}</span>
+              </>
+            ) : (
+              "No key saved."
+            )}
+          </p>
+
+          <form className="mt-3 flex flex-wrap gap-2" onSubmit={saveKey}>
+            <div className="relative min-w-[16rem] flex-1">
+              <label className="sr-only" htmlFor="gemini-key">
+                Gemini API key
+              </label>
+              <Input
+                autoComplete="off"
+                className="pr-10 font-mono placeholder:font-sans"
+                id="gemini-key"
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={savedKey ? "Paste a new key to replace it" : "Paste your key"}
+                spellCheck={false}
+                type={reveal ? "text" : "password"}
+                value={draft}
+              />
+              <button
+                aria-label={reveal ? "Hide key" : "Show key"}
+                className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                onClick={() => setReveal((value) => !value)}
+                type="button"
+              >
+                {reveal ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            <Button disabled={saving || !draft.trim()} type="submit">
+              {saving ? "Saving…" : "Save key"}
             </Button>
+            {savedKey ? (
+              <Button disabled={saving} onClick={() => void removeKey()} variant="ghost">
+                Remove
+              </Button>
+            ) : null}
+          </form>
+          <p className="mt-3 max-w-prose text-sm text-muted-foreground">
+            The key is stored as plain text in Scriptly's local SQLite file and only sent to Google with summary
+            requests. Anyone who can read that file can read the key.
+          </p>
+        </section>
+
+        <section aria-labelledby="theme-heading" className="mt-8 border-t pt-6">
+          <h2 className="text-lg font-semibold" id="theme-heading">
+            Appearance
+          </h2>
+          <div aria-labelledby="theme-heading" className="mt-3 inline-flex rounded border p-0.5" role="radiogroup">
+            {THEMES.map(({ id, label }) => (
+              <button
+                aria-checked={preference === id}
+                className={cn(
+                  "h-8 rounded-sm px-3 text-sm text-muted-foreground hover:text-foreground",
+                  preference === id && "bg-muted font-medium text-foreground",
+                )}
+                key={id}
+                onClick={() => setPreference(id)}
+                role="radio"
+                type="button"
+              >
+                {label}
+              </button>
+            ))}
           </div>
-        </div>
+        </section>
 
-        {error ? <div className="mb-6"><ErrorDisplay error={error} /></div> : null}
-
-        <div className="grid gap-10 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-4">
-            <p className="px-1 text-[10px] font-bold uppercase tracking-[0.15em] text-foreground/55">System Health</p>
-            <div className="space-y-1">
-              {[{ label: "Gemini", status: settings.gemini_api_key }].map((item) => (
-                <div key={item.label} className="flex items-center justify-between rounded border border-border/60 bg-card/50 p-3">
-                  <span className="text-[11px] font-bold text-foreground">{item.label}</span>
-                  <div className="flex items-center gap-2">
-                    <div className={cn("h-1.5 w-1.5 rounded-full", item.status ? "bg-emerald-500" : "bg-muted-foreground/20")} />
-                    <span className="text-[9px] font-bold uppercase tracking-tighter text-foreground/55">
-                      {item.status ? "Linked" : "Offline"}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="rounded border border-border/60 bg-card/40 p-3 text-[11px] leading-relaxed text-foreground/70">
-              <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.15em] text-muted-foreground/70">Heads up</p>
-              The Gemini key is stored in plain text in the local SQLite database. Keep the Scriptly data
-              directory private — anyone with file access can read it.
-            </div>
-          </div>
-
-          <div className="space-y-8 lg:col-span-8">
-            <div className="space-y-6">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-foreground/55">AI Analysis Credentials</p>
-                  <Badge variant="outline" className="h-4 border-border/60 text-[8px] text-foreground/55">Gemini</Badge>
-                </div>
-                <div className="space-y-4 rounded border border-border/60 bg-card/50 p-4">
-                  <div className="space-y-2">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-foreground/55">Gemini API Key</p>
-                    <p className="text-[11px] leading-relaxed text-foreground/70">
-                      Add a Google AI Studio key to enable Gemini summaries for English transcripts.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <div className="relative min-w-[220px] flex-1">
-                        <Input
-                          aria-label="Gemini API key"
-                          autoComplete="off"
-                          className="h-8 border-border/50 bg-background pr-9 font-mono text-[11px]"
-                          onChange={(event) => setDrafts((current) => ({ ...current, gemini_api_key: event.target.value }))}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                              event.preventDefault();
-                              void saveApiKey();
-                            }
-                          }}
-                          placeholder={settings.gemini_api_key ? `${settings.gemini_api_key} (saved)` : "AIza..."}
-                          type={revealKey ? "text" : "password"}
-                          value={drafts.gemini_api_key}
-                        />
-                        <button
-                          aria-label={revealKey ? "Hide API key" : "Show API key"}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground/50 transition-colors hover:text-foreground"
-                          onClick={() => setRevealKey((current) => !current)}
-                          type="button"
-                        >
-                          {revealKey ? <EyeOff size={13} /> : <Eye size={13} />}
-                        </button>
-                      </div>
-                      <Button
-                        className="h-8 px-4 text-[10px] font-bold uppercase"
-                        disabled={loading || savingKey === "gemini_api_key"}
-                        onClick={() => void saveApiKey()}
-                        type="button"
-                      >
-                        {savingKey === "gemini_api_key" ? "Saving..." : "Update"}
-                      </Button>
-                      <Button
-                        className="h-8 px-4 text-[10px] font-bold uppercase"
-                        disabled={loading || savingKey === "gemini_api_key" || !settings.gemini_api_key}
-                        onClick={() => void clearApiKey()}
-                        type="button"
-                        variant="outline"
-                      >
-                        Clear
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-4 border-t pt-6">
-                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-foreground/55">System Diagnostics</p>
-                <div className="flex items-center justify-between rounded border border-destructive/20 bg-destructive/5 p-4">
-                  <div className="space-y-0.5">
-                    <p className="text-[11px] font-bold text-foreground">Guided Tour Simulation</p>
-                    <p className="text-[10px] leading-relaxed text-foreground/65">
-                      Reset onboarding flags to trigger the interface walkthrough on next session.
-                    </p>
-                  </div>
-                  <Button
-                    className="h-7 px-3 text-[9px] font-bold uppercase tracking-widest"
-                    disabled={savingKey === "onboarding_shown"}
-                    onClick={() => void resetOnboarding()}
-                    variant="outline"
-                  >
-                    Reset Flags
-                  </Button>
-                </div>
-              </div>
-
-              <div className="rounded border border-border/60 bg-card/40 p-4 text-[11px] text-foreground/75">
-                <div className="mb-2 flex items-center gap-2 text-foreground">
-                  <Settings2 size={14} />
-                  <span className="text-[10px] font-bold uppercase tracking-widest">Current Scope</span>
-                </div>
-                Scriptly keeps transcripts local with no cloud export integrations.
-              </div>
-              <div className="rounded border border-border/60 bg-card/40 p-4 text-[11px] text-foreground/75">
-                Default summary model: `gemini-2.5-flash-lite`.
-              </div>
-            </div>
-          </div>
-        </div>
+        <section aria-labelledby="data-heading" className="mt-8 border-t pt-6">
+          <h2 className="text-lg font-semibold" id="data-heading">
+            Where your data is
+          </h2>
+          <p className="mt-1 max-w-prose text-base text-muted-foreground">
+            Transcripts, notes, labels and summaries are kept in a SQLite file next to the backend (or in the app data
+            folder in the desktop build). There is no account and no sync. Deleting a transcript removes it from that
+            file.
+          </p>
+        </section>
       </div>
     </div>
   );

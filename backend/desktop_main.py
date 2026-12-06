@@ -39,6 +39,7 @@ def main() -> None:
     _write_runtime_file(app_data_dir, api_url)
 
     import uvicorn
+
     from main import app
 
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")

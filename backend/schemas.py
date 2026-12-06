@@ -20,7 +20,6 @@ class TranscriptSegment(BaseModel):
 
 class TranscriptBatchRequest(BaseModel):
     urls: list[str] = Field(min_length=1)
-    include_timestamps: bool = True
 
 
 class TranscriptSuccessResponse(BaseModel):
@@ -38,10 +37,12 @@ class TranscriptSuccessResponse(BaseModel):
     label: str | None = None
     notes: str | None = None
     summary: str | None = None
-    thumbnail_base64: str | None = None
+    has_thumbnail: bool = False
     video_published_at: datetime | None = None
     created_at: datetime
     updated_at: datetime | None = None
+    # True when the video was in the library before and this fetch refreshed it.
+    already_saved: bool = False
 
 
 class TranscriptErrorResponse(BaseModel):
@@ -64,9 +65,6 @@ class HistoryListItem(BaseModel):
     language: str
     label: str | None = None
     created_at: datetime
-    # Base64 is retained only for backward compatibility. New clients should use
-    # `has_thumbnail` + GET /history/{id}/thumbnail to avoid payload bloat.
-    thumbnail_base64: str | None = None
     has_thumbnail: bool = False
 
 
@@ -88,7 +86,7 @@ class HistoryDetailResponse(BaseModel):
     video_published_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
-    thumbnail_base64: str | None = None
+    has_thumbnail: bool = False
 
 
 class HistoryUpdateRequest(BaseModel):
@@ -125,7 +123,7 @@ class SettingsResponse(BaseModel):
 
 
 class SettingsPatchRequest(BaseModel):
-    key: str
+    key: Literal["gemini_api_key"]
     value: str
     # When True, permit clearing a secret key by sending an empty `value`.
     # Default False so a misclick with an empty input can't wipe the saved key.

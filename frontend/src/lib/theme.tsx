@@ -1,38 +1,42 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
 
-type Theme = "dark" | "light";
+export type ThemePreference = "system" | "light" | "dark";
 
 type ThemeContextValue = {
-  theme: Theme;
-  toggleTheme: () => void;
+  preference: ThemePreference;
+  setPreference: (preference: ThemePreference) => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const STORAGE_KEY = "scriptly-theme";
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+function readPreference(): ThemePreference {
+  const stored = window.localStorage.getItem(STORAGE_KEY);
+  return stored === "light" || stored === "dark" ? stored : "system";
+}
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const storedTheme = window.localStorage.getItem(STORAGE_KEY);
-    return storedTheme === "light" ? "light" : "dark";
-  });
+  const [preference, setPreference] = useState<ThemePreference>(readPreference);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("light", theme === "light");
-    document.documentElement.style.colorScheme = theme;
-    window.localStorage.setItem(STORAGE_KEY, theme);
-  }, [theme]);
+    const media = window.matchMedia(DARK_QUERY);
+    const apply = () => {
+      const dark = preference === "dark" || (preference === "system" && media.matches);
+      document.documentElement.classList.toggle("dark", dark);
+    };
+    apply();
 
-  return (
-    <ThemeContext.Provider
-      value={{
-        theme,
-        toggleTheme: () => setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark")),
-      }}
-    >
-      {children}
-    </ThemeContext.Provider>
-  );
+    if (preference === "system") {
+      window.localStorage.removeItem(STORAGE_KEY);
+      media.addEventListener("change", apply);
+      return () => media.removeEventListener("change", apply);
+    }
+    window.localStorage.setItem(STORAGE_KEY, preference);
+  }, [preference]);
+
+  return <ThemeContext.Provider value={{ preference, setPreference }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

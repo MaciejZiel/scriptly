@@ -69,3 +69,13 @@ class TranscriptionError(ScriptlyError):
 class NotFoundError(ScriptlyError):
     status_code = 404
     error_type = "NotFoundError"
+
+
+class TranscriptTooLongError(ScriptlyError):
+    status_code = 422
+    error_type = "TranscriptTooLongError"
+
+
+class ConflictError(ScriptlyError):
+    status_code = 409
+    error_type = "ConflictError"

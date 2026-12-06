@@ -1,64 +1,67 @@
+"""Video info and thumbnails via yt-dlp."""
+
 from __future__ import annotations
 
-import asyncio
+import logging
 from typing import Any
 
+import requests
+from yt_dlp import YoutubeDL
+from yt_dlp.utils import DownloadError
+
+from config import get_settings
 from exceptions import NetworkError, PrivateVideoError
+from services.transcript import BLOCKED_MESSAGE
 from utils import parse_published_at
 
+logger = logging.getLogger(__name__)
 
-def _fetch_video_metadata_sync(url: str) -> dict[str, Any]:
+YDL_OPTIONS = {
+    "quiet": True,
+    "no_warnings": True,
+    "skip_download": True,
+    # A watch link with &list= would otherwise make yt-dlp extract the whole playlist.
+    "noplaylist": True,
+    "socket_timeout": 30,
+}
+
+
+def extract_video_info(url: str) -> dict[str, Any]:
     try:
-        from yt_dlp import YoutubeDL
-    except ImportError as exc:
-        raise NetworkError("yt-dlp is not installed.", details=str(exc)) from exc
-
-    options = {
-        "quiet": True,
-        "no_warnings": True,
-        "skip_download": True,
-        "extract_flat": False,
-    }
-
-    try:
-        with YoutubeDL(options) as ydl:
+        with YoutubeDL(YDL_OPTIONS) as ydl:
             info = ydl.extract_info(url, download=False)
+    except DownloadError as exc:
+        message = str(exc).lower()
+        # "Sign in to confirm you're not a bot" is rate limiting, not a private video.
+        if "not a bot" in message:
+            raise NetworkError(BLOCKED_MESSAGE, details="yt-dlp: bot check") from exc
+        if "private" in message or "unavailable" in message or "sign in" in message:
+            raise PrivateVideoError("This video is private or unavailable.", details=str(exc)) from exc
+        raise NetworkError("yt-dlp couldn't read this video.", details=str(exc)) from exc
     except Exception as exc:
-        raise PrivateVideoError(
-            "This video is private or unavailable.",
-            details=str(exc),
-        ) from exc
+        raise NetworkError("yt-dlp couldn't read this video.", details=type(exc).__name__) from exc
 
+    return info or {}
+
+
+def metadata_from_info(info: dict[str, Any]) -> dict[str, Any]:
     return {
-        "title": info.get("title") or "Untitled video",
-        "channel": info.get("channel") or info.get("uploader") or "Unknown channel",
-        "thumbnail_url": info.get("thumbnail") or "",
+        "title": info.get("title"),
+        "channel": info.get("channel") or info.get("uploader"),
         "duration": info.get("duration"),
         "published_at": parse_published_at(info.get("upload_date") or info.get("release_date")),
+        "thumbnail_url": info.get("thumbnail"),
     }
 
 
-def _download_thumbnail_sync(url: str) -> bytes | None:
+def download_thumbnail(url: str | None) -> bytes | None:
+    """Best effort: a missing thumbnail should never cost the user their transcript."""
     if not url:
         return None
-
     try:
-        import requests
-    except ImportError as exc:
-        raise NetworkError("requests is not installed.", details=str(exc)) from exc
-
-    try:
-        response = requests.get(url, timeout=20)
+        response = requests.get(url, timeout=get_settings().request_timeout_seconds)
         response.raise_for_status()
-        return response.content
     except Exception as exc:
-        raise NetworkError("Failed to download the video thumbnail.", details=str(exc)) from exc
-
-
-async def fetch_video_metadata(url: str) -> dict[str, Any]:
-    metadata = await asyncio.to_thread(_fetch_video_metadata_sync, url)
-    metadata["thumbnail_blob"] = await asyncio.to_thread(
-        _download_thumbnail_sync,
-        metadata.pop("thumbnail_url", ""),
-    )
-    return metadata
+        logger.warning("Thumbnail download failed (%s): %s", url, exc)
+        return None
+    return response.content

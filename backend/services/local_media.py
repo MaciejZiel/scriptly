@@ -6,6 +6,7 @@ import logging
 import shutil
 import subprocess
 import tempfile
+import threading
 from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
@@ -17,7 +18,6 @@ from config import get_settings
 from exceptions import NetworkError, TranscriptionError, UnsupportedMediaError
 from schemas import TranscriptSegment
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -28,6 +28,9 @@ ALLOWED_MEDIA_EXTENSIONS = {
 
 # Safety cap to avoid filling the disk with pathological uploads. 1 GB is generous.
 MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
+# Cap for one upload request, enforced by the route while the body is received, before Starlette
+# spools it to a temp file. The frontend sends one file per request; the rest is headroom.
+MAX_UPLOAD_REQUEST_BYTES = 2 * MAX_UPLOAD_BYTES
 
 
 def _safe_stem(filename: str) -> str:
@@ -36,8 +39,17 @@ def _safe_stem(filename: str) -> str:
     return safe.strip() or "upload"
 
 
-@lru_cache(maxsize=1)
+_WHISPER_LOCK = threading.Lock()
+
+
 def _get_whisper_model():
+    # lru_cache alone lets two parallel uploads both load the model (and download it twice).
+    with _WHISPER_LOCK:
+        return _load_whisper_model()
+
+
+@lru_cache(maxsize=1)
+def _load_whisper_model():
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
@@ -47,8 +59,11 @@ def _get_whisper_model():
         ) from exc
 
     settings = get_settings()
-    logger.info("Loading Whisper model (%s / %s). First run downloads ~500 MB.",
-                settings.whisper_model_size, settings.whisper_compute_type)
+    logger.info(
+        "Loading Whisper model (%s / %s). First run downloads ~500 MB.",
+        settings.whisper_model_size,
+        settings.whisper_compute_type,
+    )
     try:
         return WhisperModel(settings.whisper_model_size, device="cpu", compute_type=settings.whisper_compute_type)
     except Exception as exc:  # download or runtime init failures
@@ -179,21 +194,21 @@ def _extract_audio_path(source_path: Path, source_type: str) -> Path:
 
 def _transcribe_file_sync(source_path: Path) -> tuple[list[dict[str, float | str]], str]:
     model = _get_whisper_model()
+    normalized_segments: list[dict[str, float | str]] = []
     try:
         segments, info = model.transcribe(str(source_path), vad_filter=True, beam_size=5)
+        # transcribe() returns a lazy generator; decoding (and its errors) happens here.
+        for segment in segments:
+            text = (segment.text or "").strip()
+            if not text:
+                continue
+            start = float(segment.start)
+            end = float(segment.end)
+            normalized_segments.append(
+                TranscriptSegment(text=text, start=start, duration=max(0.0, end - start)).model_dump()
+            )
     except Exception as exc:
         raise TranscriptionError("Local transcription failed.", details=str(exc)) from exc
-
-    normalized_segments: list[dict[str, float | str]] = []
-    for segment in segments:
-        text = (segment.text or "").strip()
-        if not text:
-            continue
-        start = float(segment.start)
-        end = float(segment.end)
-        normalized_segments.append(
-            TranscriptSegment(text=text, start=start, duration=max(0.0, end - start)).model_dump()
-        )
 
     language = getattr(info, "language", "unknown") or "unknown"
     return normalized_segments, language
@@ -219,9 +234,7 @@ async def ingest_uploaded_media(source_file: UploadFile) -> dict[str, object]:
                 details=original_filename,
             )
 
-        transcript_text = "\n".join(
-            str(segment["text"]) for segment in segments_raw if isinstance(segment.get("text"), str) and segment.get("text")
-        ).strip()
+        transcript_text = "\n".join(str(segment["text"]) for segment in segments_raw if segment.get("text")).strip()
 
         if not transcript_text:
             raise TranscriptionError(

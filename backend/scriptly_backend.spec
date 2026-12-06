@@ -10,7 +10,7 @@ a = Analysis(
     ["desktop_main.py"],
     pathex=["."],
     binaries=[],
-    datas=[],
+    datas=[("assets/fonts", "assets/fonts")],
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},

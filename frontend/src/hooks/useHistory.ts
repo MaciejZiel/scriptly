@@ -1,8 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { deleteHistoryItem, fetchHistory, fetchHistoryItem, updateHistoryItem } from "@/lib/api";
-import type { ApiError, HistoryItem, TranscriptRecord } from "@/types";
 import { normalizeApiError } from "@/lib/utils";
+import type { ApiError, HistoryItem, TranscriptRecord } from "@/types";
 
 export function useHistory() {
   const [items, setItems] = useState<HistoryItem[]>([]);
@@ -12,51 +12,52 @@ export function useHistory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
 
+  // Both the list (debounced search) and the detail view can have several requests in flight;
+  // only the most recent one is allowed to update state.
+  const listRequestRef = useRef(0);
+  const selectedIdRef = useRef<number | null>(null);
+
   const loadHistory = useCallback(async (nextSearch = "") => {
+    const request = ++listRequestRef.current;
     setLoading(true);
     setError(null);
     try {
       const history = await fetchHistory(nextSearch);
-      setItems(history);
-    } catch (nextError) {
-      setError(normalizeApiError(nextError));
+      if (request === listRequestRef.current) setItems(history);
+    } catch (requestError) {
+      if (request === listRequestRef.current) setError(normalizeApiError(requestError));
     } finally {
-      setLoading(false);
+      if (request === listRequestRef.current) setLoading(false);
     }
   }, []);
 
   const selectHistoryItem = useCallback(async (id: number) => {
+    selectedIdRef.current = id;
     setSelectedId(id);
     setError(null);
     try {
       const item = await fetchHistoryItem(id);
-      setSelectedItem(item);
-    } catch (nextError) {
-      setError(normalizeApiError(nextError));
+      if (selectedIdRef.current === id) setSelectedItem(item);
+    } catch (requestError) {
+      if (selectedIdRef.current === id) setError(normalizeApiError(requestError));
     }
   }, []);
 
   const removeHistoryItem = useCallback(async (id: number) => {
     await deleteHistoryItem(id);
-    setItems((currentItems) => currentItems.filter((item) => item.id !== id));
-    if (selectedId === id) {
+    setItems((current) => current.filter((item) => item.id !== id));
+    if (selectedIdRef.current === id) {
+      selectedIdRef.current = null;
       setSelectedId(null);
       setSelectedItem(null);
     }
-  }, [selectedId]);
+  }, []);
 
   const patchHistoryItem = useCallback(async (id: number, payload: { label?: string | null; notes?: string | null }) => {
     const item = await updateHistoryItem(id, payload);
-    setSelectedItem(item);
-    setItems((currentItems) =>
-      currentItems.map((historyItem) =>
-        historyItem.id === id
-          ? {
-              ...historyItem,
-              label: item.label,
-            }
-          : historyItem,
-      ),
+    if (selectedIdRef.current === id) setSelectedItem(item);
+    setItems((current) =>
+      current.map((historyItem) => (historyItem.id === id ? { ...historyItem, label: item.label } : historyItem)),
     );
     return item;
   }, []);
