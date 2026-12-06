@@ -78,3 +78,14 @@ def test_invalid_url_comes_back_as_an_error_item(client: TestClient) -> None:
     assert item["status"] == "error"
     assert item["error_type"] == "InvalidURLError"
     assert item["url"] == "https://example.com/watch?v=x"
+
+
+def test_batch_says_whether_the_video_was_already_saved(client: TestClient, concurrency: dict[str, int]) -> None:
+    url = "https://www.youtube.com/watch?v=vid00000001"
+
+    first = client.post("/transcript/batch", json={"urls": [url]}).json()[0]
+    second = client.post("/transcript/batch", json={"urls": [url]}).json()[0]
+
+    assert first["already_saved"] is False
+    assert second["already_saved"] is True
+    assert second["id"] == first["id"]

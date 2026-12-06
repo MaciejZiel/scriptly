@@ -31,6 +31,7 @@ function success(url: string, id: number): TranscriptBatchSuccess {
     notes: null,
     summary: null,
     has_thumbnail: false,
+    already_saved: false,
     created_at: "2026-12-01T12:00:00",
   };
 }

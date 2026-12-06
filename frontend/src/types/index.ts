@@ -40,6 +40,8 @@ export type HistoryItem = {
 
 export type TranscriptBatchSuccess = {
   id: number;
+  /** The video was in the library before; this fetch refreshed it. */
+  already_saved: boolean;
   status: "success";
   url: string;
   source_type: "youtube" | "audio" | "video" | string;

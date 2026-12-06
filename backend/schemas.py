@@ -41,6 +41,8 @@ class TranscriptSuccessResponse(BaseModel):
     video_published_at: datetime | None = None
     created_at: datetime
     updated_at: datetime | None = None
+    # True when the video was in the library before and this fetch refreshed it.
+    already_saved: bool = False
 
 
 class TranscriptErrorResponse(BaseModel):

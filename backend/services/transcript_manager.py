@@ -120,7 +120,8 @@ def _apply_payload_to_record(record: TranscriptRecord, payload: dict[str, object
     return transcript_changed
 
 
-def upsert_transcript_record(db: Session, payload: dict[str, object]) -> TranscriptRecord:
+def upsert_transcript_record(db: Session, payload: dict[str, object]) -> tuple[TranscriptRecord, bool]:
+    """Insert or refresh the record for payload["video_id"]; the flag says whether it already existed."""
     video_id = str(payload["video_id"])
     existing = db.scalar(select(TranscriptRecord).where(TranscriptRecord.video_id == video_id))
 
@@ -153,10 +154,10 @@ def upsert_transcript_record(db: Session, payload: dict[str, object]) -> Transcr
                 existing.summary = None
             db.commit()
             db.refresh(existing)
-            return existing
+            return existing, True
 
         db.refresh(record)
-        return record
+        return record, False
 
     transcript_changed = _apply_payload_to_record(existing, payload)
     if transcript_changed:
@@ -164,10 +165,10 @@ def upsert_transcript_record(db: Session, payload: dict[str, object]) -> Transcr
 
     db.commit()
     db.refresh(existing)
-    return existing
+    return existing, True
 
 
-def build_success_response(record: TranscriptRecord) -> dict[str, object]:
+def build_success_response(record: TranscriptRecord, *, already_saved: bool = False) -> dict[str, object]:
     return {
         "id": record.id,
         "status": "success",
@@ -187,4 +188,5 @@ def build_success_response(record: TranscriptRecord) -> dict[str, object]:
         "video_published_at": record.video_published_at,
         "created_at": record.created_at,
         "updated_at": record.updated_at,
+        "already_saved": already_saved,
     }

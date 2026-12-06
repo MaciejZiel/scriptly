@@ -107,8 +107,8 @@ async def fetch_transcripts(payload: TranscriptBatchRequest, db: DbSession) -> l
             continue
 
         try:
-            record = await asyncio.to_thread(upsert_transcript_record, db, remote_result)
-            results.append(build_success_response(record))
+            record, already_saved = await asyncio.to_thread(upsert_transcript_record, db, remote_result)
+            results.append(build_success_response(record, already_saved=already_saved))
         except Exception as exc:  # one bad row should not sink the whole batch
             db.rollback()
             results.append(_error_entry(url, exc))
@@ -127,8 +127,8 @@ async def upload_transcripts(
         file_label = source_file.filename or "upload"
         try:
             local_payload = await ingest_uploaded_media(source_file)
-            record = await asyncio.to_thread(upsert_transcript_record, db, local_payload)
-            results.append(build_success_response(record))
+            record, already_saved = await asyncio.to_thread(upsert_transcript_record, db, local_payload)
+            results.append(build_success_response(record, already_saved=already_saved))
         except Exception as exc:  # report per file, keep going
             db.rollback()
             results.append(_error_entry(file_label, exc))
