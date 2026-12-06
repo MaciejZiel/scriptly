@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 import routers.export as export_router
 import routers.history as history_router
@@ -59,6 +60,10 @@ allowed_origin_regex = r"http://(localhost|127\.0\.0\.1):\d+$"
 if settings_config.desktop_mode:
     allowed_origins.extend(["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"])
     allowed_origin_regex = r"(http://(localhost|127\.0\.0\.1):\d+$|https?://tauri\.localhost$|tauri://localhost$)"
+
+# The API only ever runs on this machine. Checking the Host header stops DNS rebinding:
+# a web page whose domain resolves to 127.0.0.1 would otherwise count as same-origin.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
 app.add_middleware(
     CORSMiddleware,

@@ -140,3 +140,11 @@ def test_settings_reject_unknown_keys(client: TestClient) -> None:
 
     assert response.status_code == 422
     assert "something_else" not in client.get("/settings").json()["settings"]
+
+
+def test_requests_for_other_host_names_are_refused(client: TestClient) -> None:
+    # A page on attacker.example can rebind its DNS name to 127.0.0.1 and then talk to the
+    # API as same-origin, using the saved Gemini key and reading transcripts. The Host header
+    # still says attacker.example, so refusing unknown hosts closes that door.
+    assert client.get("/health", headers={"host": "attacker.example:8000"}).status_code == 400
+    assert client.get("/health", headers={"host": "127.0.0.1:8000"}).status_code == 200

@@ -86,7 +86,7 @@ def test_unexpected_errors_do_not_echo_exception_text(make_transcript, monkeypat
     monkeypatch.setattr(summarize_router, "summarize_text", explode)
     record = make_transcript()
 
-    with TestClient(app, raise_server_exceptions=False) as client:
+    with TestClient(app, base_url="http://localhost", raise_server_exceptions=False) as client:
         response = client.post("/summarize", json={"id": record.id})
 
     assert response.status_code == 500
