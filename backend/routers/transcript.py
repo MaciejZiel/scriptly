@@ -28,9 +28,10 @@ router = APIRouter(prefix="/transcript", tags=["transcript"])
 # YouTube starts rate limiting quickly, so a pasted list of 30 links is fetched a few at a time.
 MAX_PARALLEL_FETCHES = 3
 
-# Two batches asking for the same URL at once (e.g. "Process" clicked again while the first
-# request is still running) wait for each other instead of racing on the upsert. Entries are
-# reference counted so the dict only holds URLs that are in flight right now.
+# Two batches asking for the same URL at once (e.g. the button clicked again while the first
+# request is still running) fetch it one after the other rather than hitting YouTube twice in
+# parallel. The upsert happens later, outside the lock; upsert_transcript_record recovers from
+# a duplicate insert on its own. Entries are reference counted so the dict only holds URLs in flight.
 _URL_LOCKS: dict[str, tuple[asyncio.Lock, int]] = {}
 
 

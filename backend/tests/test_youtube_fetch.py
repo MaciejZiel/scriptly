@@ -275,3 +275,15 @@ def test_vtt_parser_handles_hours_and_multiline_cues() -> None:
         {"text": "first line", "start": 1.0, "duration": 2.5},
         {"text": "later", "start": 3600.0, "duration": 2.0},
     ]
+
+
+def test_refetch_without_metadata_keeps_the_saved_title(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    stub_sources(monkeypatch, api=API_OK, info=INFO)
+    client.post("/transcript/batch", json={"urls": [VIDEO_URL]})
+
+    stub_sources(monkeypatch, api=API_OK, info=NetworkError("bot check"))
+    [item] = client.post("/transcript/batch", json={"urls": [VIDEO_URL]}).json()
+
+    assert item["status"] == "success"
+    saved = client.get("/history").json()[0]
+    assert (saved["title"], saved["channel"]) == ("A real title", "A channel")

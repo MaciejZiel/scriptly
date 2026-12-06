@@ -85,6 +85,8 @@ async def fetch_remote_transcript_payload(url: str) -> dict[str, object]:
         "transcript_json": [segment.model_dump() for segment in segments],
         "transcript_text": transcript_text,
         "video_published_at": metadata.get("published_at"),
+        # The title and channel above are placeholders; don't let them replace real ones on a re-fetch.
+        "metadata_missing": not metadata,
     }
 
 
@@ -98,8 +100,9 @@ def _apply_payload_to_record(record: TranscriptRecord, payload: dict[str, object
     incoming_filename = payload.get("original_filename")
     if incoming_filename:
         record.original_filename = str(incoming_filename)
-    record.title = str(payload["title"])
-    record.channel = str(payload["channel"])
+    if not payload.get("metadata_missing"):
+        record.title = str(payload["title"])
+        record.channel = str(payload["channel"])
     incoming_thumbnail = payload.get("thumbnail_blob")
     if incoming_thumbnail:
         record.thumbnail_blob = incoming_thumbnail  # type: ignore[assignment]
