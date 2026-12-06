@@ -89,7 +89,7 @@ export function WorkspacePage() {
   const shouldShowTour =
     !settings.loading && settings.settings.onboarding_shown === "false" && !tourDismissed;
   const tourOpen = shouldShowTour || tourOpenOverride;
-  const activeQueueCount = queue.items.filter((item) => item.status === "pending" || item.status === "fetching").length;
+  const activeQueueCount = queue.items.filter((item) => item.status === "fetching").length;
   const queueErrorItems = queue.items.filter((item) => item.status === "error" && item.error);
   const deleteCandidate = history.items.find((item) => item.id === deleteCandidateId) ?? null;
 
@@ -349,7 +349,7 @@ export function WorkspacePage() {
                           <ErrorDisplay compact error={item.error ?? null} />
                         </div>
                         <div className="flex shrink-0 items-center gap-2 self-end sm:self-start">
-                          {item.retryPayload ? (
+                          {item.retry ? (
                             <Button
                               className="h-7 text-[10px] font-bold uppercase tracking-tight"
                               onClick={() => void handleRetry(item.id)}

@@ -8,7 +8,6 @@ function StatusDot({ status }: { status: QueueItem["status"] }) {
       <span
         className={cn(
           "h-full w-full rounded-full",
-          status === "pending" && "bg-muted-foreground/30",
           status === "fetching" && "animate-pulse bg-primary",
           status === "done" && "bg-emerald-500/50",
           status === "error" && "bg-destructive/50",
@@ -26,7 +25,7 @@ type QueueRibbonProps = {
 export function QueueRibbon({ items, onClearDone }: QueueRibbonProps) {
   if (items.length === 0) return null;
 
-  const activeCount = items.filter((i) => i.status === "pending" || i.status === "fetching").length;
+  const activeCount = items.filter((i) => i.status === "fetching").length;
   const errorCount = items.filter((i) => i.status === "error").length;
   const doneCount = items.filter((i) => i.status === "done").length;
 

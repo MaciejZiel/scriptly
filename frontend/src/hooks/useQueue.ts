@@ -1,248 +1,140 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { fetchTranscriptBatch, uploadTranscriptFiles } from "@/lib/api";
 import { normalizeApiError } from "@/lib/utils";
-import type { ApiError, TranscriptBatchError, TranscriptBatchSuccess } from "@/types";
+import type { ApiError, TranscriptBatchItem, TranscriptBatchSuccess } from "@/types";
+
+type RetryPayload = { kind: "url"; url: string } | { kind: "file"; file: File };
 
 export type QueueItem = {
   id: string;
   label: string;
-  source_type: "url" | "file";
-  status: "pending" | "fetching" | "done" | "error";
-  error?: ApiError | null;
-  result?: TranscriptBatchSuccess | null;
-  /** Track when the item flipped to "fetching" so we can time out zombie requests. */
-  startedAt?: number;
-  /** Reference for retry — urls store themselves, files re-cache the File object in memory. */
-  retryPayload?: { kind: "url"; url: string } | { kind: "file"; file: File };
+  kind: "url" | "file";
+  status: "fetching" | "done" | "error";
+  startedAt: number;
+  error?: ApiError;
+  result?: TranscriptBatchSuccess;
+  retry: RetryPayload;
 };
 
-// Max time we'll let an item stay in the "fetching" state before flagging it as stale.
-const STALE_TIMEOUT_MS = 8 * 60 * 1000; // 8 minutes
-const AUTO_CLEAR_DONE_MS = 12 * 1000; // Auto-dismiss successful items from the ribbon.
+// Finished items leave the queue on their own; failed ones stay until dismissed or retried.
+const AUTO_CLEAR_DONE_MS = 12_000;
+
+const MISSING_RESPONSE: ApiError = {
+  error_type: "MissingResponse",
+  message: "The backend returned no result for this item. Try again.",
+  details: "",
+};
+
+function uniqueUrls(urls: string[]) {
+  return [...new Set(urls.map((url) => url.trim()).filter(Boolean))];
+}
+
+function newItem(label: string, retry: RetryPayload): QueueItem {
+  return {
+    id: crypto.randomUUID(),
+    label,
+    kind: retry.kind,
+    status: "fetching",
+    startedAt: Date.now(),
+    retry,
+  };
+}
+
+function settle(item: QueueItem, response: TranscriptBatchItem | undefined): QueueItem {
+  if (!response) return { ...item, status: "error", error: MISSING_RESPONSE };
+  if (response.status === "success") return { ...item, status: "done", result: response };
+  return {
+    ...item,
+    status: "error",
+    error: { error_type: response.error_type, message: response.message, details: response.details },
+  };
+}
 
 export function useQueue() {
   const [items, setItems] = useState<QueueItem[]>([]);
-  const [active, setActive] = useState(false);
-  const activeCountRef = useRef(0);
 
-  function beginBatch(count: number) {
-    activeCountRef.current += count;
-    setActive(activeCountRef.current > 0);
-  }
+  const run = useCallback(
+    async (
+      fresh: QueueItem[],
+      request: () => Promise<TranscriptBatchItem[]>,
+      responseFor: (responses: TranscriptBatchItem[], item: QueueItem, index: number) => TranscriptBatchItem | undefined,
+    ) => {
+      setItems((current) => [...fresh, ...current]);
 
-  function endBatch(count: number) {
-    activeCountRef.current = Math.max(0, activeCountRef.current - count);
-    setActive(activeCountRef.current > 0);
-  }
-
-  const enqueue = useCallback(async (urls: string[]) => {
-    const cleanUrls = urls.map((url) => url.trim()).filter(Boolean);
-    if (cleanUrls.length === 0) {
-      return [] as TranscriptBatchSuccess[];
-    }
-
-    const freshItems = cleanUrls.map<QueueItem>((url) => ({
-      id: `${url}-${crypto.randomUUID()}`,
-      label: url,
-      source_type: "url",
-      status: "pending",
-      error: null,
-      result: null,
-      retryPayload: { kind: "url", url },
-    }));
-
-    setItems((currentItems) => [...freshItems, ...currentItems]);
-    beginBatch(freshItems.length);
-    setItems((currentItems) =>
-      currentItems.map((currentItem) =>
-        freshItems.some((item) => item.id === currentItem.id)
-          ? { ...currentItem, status: "fetching", error: null, startedAt: Date.now() }
-          : currentItem,
-      ),
-    );
-
-    const results: TranscriptBatchSuccess[] = [];
-    try {
-      const response = await fetchTranscriptBatch(cleanUrls);
-      for (const [index, item] of freshItems.entries()) {
-        const batchItem = response[index];
-        if (!batchItem) continue;
-
-        if (batchItem.status === "success") {
-          results.push(batchItem);
-          setItems((currentItems) =>
-            currentItems.map((currentItem) =>
-              currentItem.id === item.id ? { ...currentItem, status: "done", result: batchItem } : currentItem,
-            ),
-          );
-        } else {
-          const batchError = batchItem as TranscriptBatchError;
-          setItems((currentItems) =>
-            currentItems.map((currentItem) =>
-              currentItem.id === item.id
-                ? {
-                    ...currentItem,
-                    status: "error",
-                    error: {
-                      error_type: batchError.error_type,
-                      message: batchError.message,
-                      details: batchError.details,
-                    },
-                  }
-                : currentItem,
-            ),
-          );
-        }
+      let settled: QueueItem[];
+      try {
+        const responses = await request();
+        settled = fresh.map((item, index) => settle(item, responseFor(responses, item, index)));
+      } catch (requestError) {
+        const error = normalizeApiError(requestError);
+        settled = fresh.map((item) => ({ ...item, status: "error", error }));
       }
-    } catch (nextError) {
-      const normalizedError = normalizeApiError(nextError);
-      setItems((currentItems) =>
-        currentItems.map((currentItem) =>
-          freshItems.some((item) => item.id === currentItem.id)
-            ? { ...currentItem, status: "error", error: normalizedError }
-            : currentItem,
-        ),
+
+      const byId = new Map(settled.map((item) => [item.id, item]));
+      setItems((current) => current.map((item) => byId.get(item.id) ?? item));
+      return settled.flatMap((item) => (item.result ? [item.result] : []));
+    },
+    [],
+  );
+
+  const enqueue = useCallback(
+    (urls: string[]) => {
+      const unique = uniqueUrls(urls);
+      if (unique.length === 0) return Promise.resolve([] as TranscriptBatchSuccess[]);
+      const fresh = unique.map((url) => newItem(url, { kind: "url", url }));
+      // The backend dedupes and may answer in any order, so match on the URL it echoes back.
+      return run(
+        fresh,
+        () => fetchTranscriptBatch(unique),
+        (responses, item) => responses.find((response) => response.url === item.label),
       );
-    }
+    },
+    [run],
+  );
 
-    endBatch(freshItems.length);
-    return results;
-  }, []);
-
-  const enqueueFiles = useCallback(async (files: File[]) => {
-    if (files.length === 0) {
-      return [] as TranscriptBatchSuccess[];
-    }
-
-    const freshItems = files.map<QueueItem>((file) => ({
-      id: `${file.name}-${crypto.randomUUID()}`,
-      label: file.name,
-      source_type: "file",
-      status: "pending",
-      error: null,
-      result: null,
-      retryPayload: { kind: "file", file },
-    }));
-
-    setItems((currentItems) => [...freshItems, ...currentItems]);
-    beginBatch(freshItems.length);
-    setItems((currentItems) =>
-      currentItems.map((currentItem) =>
-        freshItems.some((item) => item.id === currentItem.id)
-          ? { ...currentItem, status: "fetching", error: null, startedAt: Date.now() }
-          : currentItem,
-      ),
-    );
-
-    const results: TranscriptBatchSuccess[] = [];
-    try {
-      const response = await uploadTranscriptFiles(files);
-      for (const [index, item] of freshItems.entries()) {
-        const batchItem = response[index];
-        if (!batchItem) continue;
-
-        if (batchItem.status === "success") {
-          results.push(batchItem);
-          setItems((currentItems) =>
-            currentItems.map((currentItem) =>
-              currentItem.id === item.id ? { ...currentItem, status: "done", result: batchItem } : currentItem,
-            ),
-          );
-        } else {
-          const batchError = batchItem as TranscriptBatchError;
-          setItems((currentItems) =>
-            currentItems.map((currentItem) =>
-              currentItem.id === item.id
-                ? {
-                    ...currentItem,
-                    status: "error",
-                    error: {
-                      error_type: batchError.error_type,
-                      message: batchError.message,
-                      details: batchError.details,
-                    },
-                  }
-                : currentItem,
-            ),
-          );
-        }
-      }
-    } catch (nextError) {
-      const normalizedError = normalizeApiError(nextError);
-      setItems((currentItems) =>
-        currentItems.map((currentItem) =>
-          freshItems.some((item) => item.id === currentItem.id)
-            ? { ...currentItem, status: "error", error: normalizedError }
-            : currentItem,
-        ),
+  const enqueueFiles = useCallback(
+    (files: File[]) => {
+      if (files.length === 0) return Promise.resolve([] as TranscriptBatchSuccess[]);
+      const fresh = files.map((file) => newItem(file.name, { kind: "file", file }));
+      // Uploads are never deduped (two files can share a name), so the response keeps the order.
+      return run(
+        fresh,
+        () => uploadTranscriptFiles(files),
+        (responses, _item, index) => responses[index],
       );
-    }
-
-    endBatch(freshItems.length);
-    return results;
-  }, []);
+    },
+    [run],
+  );
 
   const removeItem = useCallback((id: string) => {
-    setItems((currentItems) => currentItems.filter((item) => item.id !== id));
+    setItems((current) => current.filter((item) => item.id !== id));
   }, []);
 
   const clearDone = useCallback(() => {
-    setItems((currentItems) => currentItems.filter((item) => item.status !== "done"));
+    setItems((current) => current.filter((item) => item.status !== "done"));
   }, []);
 
   const retryItem = useCallback(
-    async (id: string) => {
+    (id: string) => {
       const target = items.find((item) => item.id === id);
-      if (!target || !target.retryPayload) return [] as TranscriptBatchSuccess[];
-
-      setItems((currentItems) => currentItems.filter((item) => item.id !== id));
-      if (target.retryPayload.kind === "url") {
-        return enqueue([target.retryPayload.url]);
-      }
-      return enqueueFiles([target.retryPayload.file]);
+      if (!target) return Promise.resolve([] as TranscriptBatchSuccess[]);
+      removeItem(id);
+      return target.retry.kind === "url" ? enqueue([target.retry.url]) : enqueueFiles([target.retry.file]);
     },
-    [enqueue, enqueueFiles, items],
+    [enqueue, enqueueFiles, items, removeItem],
   );
 
-  // Auto-clear completed items so the ribbon doesn't grow forever.
+  const hasDone = items.some((item) => item.status === "done");
   useEffect(() => {
-    const done = items.filter((item) => item.status === "done");
-    if (done.length === 0) return;
-    const timer = window.setTimeout(() => {
-      setItems((currentItems) => currentItems.filter((item) => item.status !== "done"));
-    }, AUTO_CLEAR_DONE_MS);
+    if (!hasDone) return;
+    const timer = window.setTimeout(clearDone, AUTO_CLEAR_DONE_MS);
     return () => window.clearTimeout(timer);
-  }, [items]);
-
-  // Mark long-running items as stale to avoid a permanently "fetching" UI.
-  useEffect(() => {
-    const running = items.some((item) => item.status === "fetching" && item.startedAt);
-    if (!running) return;
-    const interval = window.setInterval(() => {
-      const now = Date.now();
-      setItems((currentItems) =>
-        currentItems.map((item) => {
-          if (item.status !== "fetching" || !item.startedAt) return item;
-          if (now - item.startedAt < STALE_TIMEOUT_MS) return item;
-          return {
-            ...item,
-            status: "error",
-            error: {
-              error_type: "TimeoutError",
-              message: "This item has been processing for too long — the backend may be stuck.",
-              details: item.label,
-            },
-          };
-        }),
-      );
-    }, 15000);
-    return () => window.clearInterval(interval);
-  }, [items]);
+  }, [clearDone, hasDone, items]);
 
   return {
     items,
-    active,
+    active: items.some((item) => item.status === "fetching"),
     enqueue,
     enqueueFiles,
     removeItem,

@@ -1,0 +1,93 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { TranscriptBatchItem, TranscriptBatchSuccess } from "@/types";
+
+vi.mock("@/lib/api", () => ({
+  fetchTranscriptBatch: vi.fn(),
+  uploadTranscriptFiles: vi.fn(),
+}));
+
+import { fetchTranscriptBatch } from "@/lib/api";
+import { useQueue } from "@/hooks/useQueue";
+
+const mockedFetch = vi.mocked(fetchTranscriptBatch);
+
+function success(url: string, id: number): TranscriptBatchSuccess {
+  return {
+    id,
+    status: "success",
+    url,
+    source_type: "youtube",
+    original_filename: null,
+    title: `Video ${id}`,
+    channel: "Channel",
+    transcript_text: "hi",
+    transcript_json: [],
+    duration: 10,
+    language: "en",
+    label: null,
+    notes: null,
+    summary: null,
+    thumbnail_base64: null,
+    created_at: "2026-12-01T12:00:00",
+  };
+}
+
+const A = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
+const B = "https://www.youtube.com/watch?v=bbbbbbbbbbb";
+
+describe("useQueue.enqueue", () => {
+  beforeEach(() => {
+    mockedFetch.mockReset();
+  });
+
+  it("collapses duplicate URLs so no item waits for a response that never comes", async () => {
+    // The backend dedupes, so three inputs produce two rows.
+    const response: TranscriptBatchItem[] = [
+      success(A, 1),
+      { status: "error", url: B, error_type: "NoTranscriptError", message: "No transcript", details: "" },
+    ];
+    mockedFetch.mockResolvedValue(response);
+    const { result } = renderHook(() => useQueue());
+
+    await act(async () => {
+      await result.current.enqueue([A, ` ${A} `, B]);
+    });
+
+    expect(mockedFetch).toHaveBeenCalledWith([A, B]);
+    expect(result.current.items.map((item) => [item.label, item.status])).toEqual([
+      [A, "done"],
+      [B, "error"],
+    ]);
+  });
+
+  it("matches responses by URL, not by position", async () => {
+    mockedFetch.mockResolvedValue([
+      { status: "error", url: B, error_type: "InvalidURLError", message: "Bad", details: "" },
+      success(A, 7),
+    ]);
+    const { result } = renderHook(() => useQueue());
+
+    let results: TranscriptBatchSuccess[] = [];
+    await act(async () => {
+      results = await result.current.enqueue([A, B]);
+    });
+
+    expect(results.map((item) => item.id)).toEqual([7]);
+    const byLabel = Object.fromEntries(result.current.items.map((item) => [item.label, item.status]));
+    expect(byLabel).toEqual({ [A]: "done", [B]: "error" });
+  });
+
+  it("marks an item as failed when the backend skipped it", async () => {
+    mockedFetch.mockResolvedValue([success(A, 1)]);
+    const { result } = renderHook(() => useQueue());
+
+    await act(async () => {
+      await result.current.enqueue([A, B]);
+    });
+
+    const itemB = result.current.items.find((item) => item.label === B);
+    expect(itemB?.status).toBe("error");
+  });
+});
