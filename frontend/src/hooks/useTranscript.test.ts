@@ -108,4 +108,33 @@ describe("useTranscript", () => {
 
     expect(result.current.summary).toBe("- point");
   });
+
+  it("keeps the translation when only the notes of the open transcript change", async () => {
+    vi.mocked(translateTranscript).mockResolvedValue({ translated_text: "cześć" });
+    const { result, rerender } = renderHook(({ item }) => useTranscript(item), {
+      initialProps: { item: record(1) },
+    });
+    await act(async () => {
+      await result.current.translate("en_to_pl");
+    });
+
+    rerender({ item: record(1, { notes: "new note", updated_at: "2026-12-02T08:00:00" }) });
+
+    expect(result.current.translatedText).toBe("cześć");
+  });
+
+  it("drops the old summary and translation when the open transcript is fetched again with new text", async () => {
+    vi.mocked(translateTranscript).mockResolvedValue({ translated_text: "cześć" });
+    const { result, rerender } = renderHook(({ item }) => useTranscript(item), {
+      initialProps: { item: record(1, { summary: "old summary" }) },
+    });
+    await act(async () => {
+      await result.current.translate("en_to_pl");
+    });
+
+    rerender({ item: record(1, { transcript_text: "corrected captions", summary: null }) });
+
+    expect(result.current.summary).toBeNull();
+    expect(result.current.translatedText).toBeNull();
+  });
 });

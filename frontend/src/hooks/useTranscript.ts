@@ -8,6 +8,7 @@ export type TranslationDirection = "pl_to_en" | "en_to_pl";
 
 export function useTranscript(transcript: TranscriptRecord | null) {
   const transcriptId = transcript?.id ?? null;
+  const transcriptText = transcript?.transcript_text ?? null;
   const [includeTimestamps, setIncludeTimestamps] = useState(true);
   const [translatedText, setTranslatedText] = useState<string | null>(null);
   const [translating, setTranslating] = useState(false);
@@ -24,13 +25,15 @@ export function useTranscript(transcript: TranscriptRecord | null) {
   const initialSummaryRef = useRef(transcript?.summary ?? null);
   initialSummaryRef.current = transcript?.summary ?? null;
 
+  // Reset on another transcript, or on the same one fetched again with different text. Saving
+  // notes or a label also replaces the record object, and must not throw the results away.
   useEffect(() => {
     setTranslatedText(null);
     setTranslating(false);
     setSummarizing(false);
     setSummary(initialSummaryRef.current);
     setError(null);
-  }, [transcriptId]);
+  }, [transcriptId, transcriptText]);
 
   const translate = useCallback(
     async (direction: TranslationDirection) => {
