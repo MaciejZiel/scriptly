@@ -16,7 +16,14 @@ from utils import parse_published_at
 
 logger = logging.getLogger(__name__)
 
-YDL_OPTIONS = {"quiet": True, "no_warnings": True, "skip_download": True}
+YDL_OPTIONS = {
+    "quiet": True,
+    "no_warnings": True,
+    "skip_download": True,
+    # A watch link with &list= would otherwise make yt-dlp extract the whole playlist.
+    "noplaylist": True,
+    "socket_timeout": 30,
+}
 
 
 def extract_video_info(url: str) -> dict[str, Any]:

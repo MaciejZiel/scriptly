@@ -55,7 +55,8 @@ async def fetch_remote_transcript_payload(url: str) -> dict[str, object]:
     # Both run in parallel; the yt-dlp info doubles as metadata and as the caption fallback.
     api_result, info_result = await asyncio.gather(
         asyncio.to_thread(fetch_transcript_via_api, video_id),
-        asyncio.to_thread(extract_video_info, url),
+        # The canonical link drops &list= and friends, so yt-dlp only ever reads this one video.
+        asyncio.to_thread(extract_video_info, f"https://www.youtube.com/watch?v={video_id}"),
         return_exceptions=True,
     )
     segments_raw, language = await _resolve_transcript(api_result, info_result)

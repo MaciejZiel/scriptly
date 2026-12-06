@@ -61,6 +61,9 @@ def install_api(
     list_error: Exception | None = None,
 ) -> None:
     class FakeApi:
+        def __init__(self, **_kwargs: Any) -> None:
+            pass
+
         def list(self, video_id: str) -> FakeTranscriptList:
             assert video_id == VIDEO_ID
             if list_error:
@@ -287,3 +290,27 @@ def test_refetch_without_metadata_keeps_the_saved_title(client: TestClient, monk
     assert item["status"] == "success"
     saved = client.get("/history").json()[0]
     assert (saved["title"], saved["channel"]) == ("A real title", "A channel")
+
+
+# --- timeouts and playlists ------------------------------------------------------------
+
+
+def test_yt_dlp_reads_one_video_even_from_a_playlist_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub_sources(monkeypatch, api=API_OK, info=INFO)
+    seen_urls: list[str] = []
+
+    def record_url(url: str) -> dict[str, Any]:
+        seen_urls.append(url)
+        return INFO
+
+    monkeypatch.setattr(transcript_manager, "extract_video_info", record_url)
+
+    asyncio.run(transcript_manager.fetch_remote_transcript_payload(f"{VIDEO_URL}&list=RDabcdefghijk&index=3"))
+
+    # A mix or playlist link must not make yt-dlp walk hundreds of entries.
+    assert seen_urls == [VIDEO_URL]
+
+
+def test_yt_dlp_options_never_expand_playlists() -> None:
+    assert youtube.YDL_OPTIONS["noplaylist"] is True
+    assert youtube.YDL_OPTIONS["socket_timeout"] > 0
