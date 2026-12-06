@@ -121,3 +121,44 @@ def test_transcript_over_the_chunk_limit_gets_its_own_error(gemini_calls: list[d
         summarizer.summarize_text(text, "en", API_KEY)
 
     assert gemini_calls == []
+
+
+def _summary_racing_with(monkeypatch: pytest.MonkeyPatch, change: Any) -> None:
+    import routers.summarize as summarize_router
+
+    def slow_summary(*_args: Any) -> str:
+        change()
+        return "- a summary of the old text"
+
+    monkeypatch.setattr(summarize_router, "summarize_text", slow_summary)
+
+
+def test_summary_of_old_text_is_not_saved_over_a_refetch(client: TestClient, db, make_transcript, monkeypatch) -> None:
+    from models import TranscriptRecord
+
+    record = make_transcript()
+    client.patch("/settings", json={"key": "gemini_api_key", "value": API_KEY})
+
+    def refetch() -> None:
+        from database import SessionLocal
+
+        with SessionLocal() as other:
+            other.get(TranscriptRecord, record.id).transcript_text = "corrected captions"
+            other.commit()
+
+    _summary_racing_with(monkeypatch, refetch)
+    response = client.post("/summarize", json={"id": record.id})
+
+    assert response.status_code == 409
+    db.expire_all()
+    assert db.get(TranscriptRecord, record.id).summary is None
+
+
+def test_summary_for_a_transcript_deleted_meanwhile_is_a_404(client: TestClient, make_transcript, monkeypatch) -> None:
+    record = make_transcript()
+    client.patch("/settings", json={"key": "gemini_api_key", "value": API_KEY})
+
+    _summary_racing_with(monkeypatch, lambda: client.delete(f"/history/{record.id}"))
+    response = client.post("/summarize", json={"id": record.id})
+
+    assert response.status_code == 404
