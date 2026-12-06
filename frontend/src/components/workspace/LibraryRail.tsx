@@ -93,7 +93,7 @@ export function LibraryRail({
           <span className="sr-only">Search library</span>
           <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-rail-muted" size={15} />
           <input
-            className="h-9 w-full rounded border border-rail-line bg-transparent pl-9 pr-3 text-sm text-rail-foreground placeholder:text-rail-muted focus-visible:border-rail-muted focus-visible:outline-none"
+            className="h-9 w-full rounded border border-rail-muted/60 bg-transparent pl-9 pr-3 text-sm text-rail-foreground placeholder:text-rail-muted"
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Search titles, channels, labels"
             type="search"

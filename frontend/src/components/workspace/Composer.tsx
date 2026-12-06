@@ -61,7 +61,7 @@ export function Composer({ onSubmit }: ComposerProps) {
   return (
     <form
       className={cn(
-        "relative rounded border bg-background transition-colors focus-within:border-ring/60",
+        "relative rounded border border-input bg-background has-[textarea:focus-visible]:outline has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ring",
         dragging && "border-dashed border-ring bg-muted",
       )}
       onDragLeave={(event) => {

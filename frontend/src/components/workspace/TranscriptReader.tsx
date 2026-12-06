@@ -156,7 +156,7 @@ export function TranscriptReader({ transcript, onCopy, onOpenTools }: Transcript
               <span className="sr-only">Search in transcript</span>
               <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
               <input
-                className="h-9 w-full rounded border border-input bg-background pl-9 pr-24 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none"
+                className="h-9 w-full rounded border border-input bg-background pl-9 pr-24 text-sm placeholder:text-muted-foreground"
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") setQuery("");
