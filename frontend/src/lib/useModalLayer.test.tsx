@@ -9,7 +9,10 @@ function Layer({ name, onClose, children }: { name: string; onClose: () => void;
   const ref = useRef<HTMLDivElement>(null);
   useModalLayer(ref, true, onClose);
   return createPortal(
-    <div aria-label={name} ref={ref} role="dialog" tabIndex={-1}>
+    <div aria-label={name} ref={ref} role="dialog">
+      <button tabIndex={-1} type="button">
+        {name} roving
+      </button>
       <button type="button">{name} first</button>
       <button type="button">{name} last</button>
       {children}
@@ -61,5 +64,23 @@ describe("useModalLayer", () => {
     fireEvent.keyDown(screen.getByText("sheet last"), { key: "Tab" });
 
     expect(document.activeElement).toBe(screen.getByText("sheet first"));
+  });
+
+  it("skips tabIndex -1 controls for first focus and for the Tab trap", () => {
+    render(<Harness onCloseDialog={vi.fn()} onCloseSheet={vi.fn()} />);
+
+    expect(document.activeElement).toBe(screen.getByText("sheet first"));
+    fireEvent.keyDown(screen.getByText("sheet first"), { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByText("sheet last"));
+  });
+
+  it("still closes on Escape after focus fell back to the body", () => {
+    const onCloseSheet = vi.fn();
+    render(<Harness onCloseDialog={vi.fn()} onCloseSheet={onCloseSheet} />);
+    (document.activeElement as HTMLElement).blur();
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    expect(onCloseSheet).toHaveBeenCalledTimes(1);
   });
 });

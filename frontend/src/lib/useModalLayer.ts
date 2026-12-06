@@ -1,10 +1,19 @@
 import { RefObject, useEffect, useRef } from "react";
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select, [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select, [tabindex]';
+
+/** What Tab can reach: roving controls with tabIndex -1 (inactive tabs, list rows) don't count. */
+function tabbable(layer: HTMLElement) {
+  return Array.from(layer.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((element) => element.tabIndex >= 0);
+}
+
+// Open layers, newest last. Keys go to the newest one only.
+const openLayers: HTMLElement[] = [];
 
 /**
  * Turns a portalled element into a modal layer: everything else in <body> becomes inert (so Tab
  * and screen readers stay inside), focus moves in, Escape closes, focus goes back on close.
+ * Keys are read on the document, so Escape works even after a click left focus on <body>.
  * Layers stack: a dialog opened from a sheet makes the sheet inert until it closes.
  */
 export function useModalLayer(ref: RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
@@ -24,32 +33,39 @@ export function useModalLayer(ref: RefObject<HTMLElement | null>, open: boolean,
     madeInert.forEach((element) => element.setAttribute("inert", ""));
 
     const previous = document.activeElement as HTMLElement | null;
-    const first = layer.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? layer).focus();
+    const first = tabbable(layer)[0];
+    if (first) first.focus();
+    openLayers.push(layer);
 
     function onKeyDown(event: KeyboardEvent) {
+      if (!layer || openLayers[openLayers.length - 1] !== layer) return;
       if (event.key === "Escape") {
         event.stopPropagation();
         onCloseRef.current();
         return;
       }
-      if (event.key !== "Tab" || !layer) return;
-      const focusable = Array.from(layer.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (event.key !== "Tab") return;
+      const focusable = tabbable(layer);
       if (focusable.length === 0) return;
       const firstEl = focusable[0];
       const lastEl = focusable[focusable.length - 1];
-      if (!event.shiftKey && document.activeElement === lastEl) {
+      const inside = layer.contains(document.activeElement);
+      if (!inside) {
+        event.preventDefault();
+        (event.shiftKey ? lastEl : firstEl).focus();
+      } else if (!event.shiftKey && document.activeElement === lastEl) {
         event.preventDefault();
         firstEl.focus();
-      } else if (event.shiftKey && (document.activeElement === firstEl || document.activeElement === layer)) {
+      } else if (event.shiftKey && document.activeElement === firstEl) {
         event.preventDefault();
         lastEl.focus();
       }
     }
 
-    layer.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown);
     return () => {
-      layer.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown);
+      openLayers.splice(openLayers.indexOf(layer), 1);
       madeInert.forEach((element) => element.removeAttribute("inert"));
       previous?.focus();
     };
