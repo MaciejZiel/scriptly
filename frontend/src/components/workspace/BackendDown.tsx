@@ -8,6 +8,15 @@ type BackendDownProps = {
   onRetry: () => void;
 };
 
+function portOf(apiUrl: string) {
+  try {
+    const url = new URL(apiUrl);
+    return url.port || (url.protocol === "https:" ? "443" : "80");
+  } catch {
+    return "8000";
+  }
+}
+
 export function BackendDown({ apiUrl, retrying, onRetry }: BackendDownProps) {
   return (
     <div className="mx-auto max-w-reader px-4 py-10 sm:px-8" role="alert">
@@ -17,7 +26,7 @@ export function BackendDown({ apiUrl, retrying, onRetry }: BackendDownProps) {
         it lives in the backend's SQLite file. Start the backend and try again:
       </p>
       <pre className="mt-4 max-w-prose overflow-x-auto rounded bg-muted px-3 py-2.5 font-mono text-sm">
-        cd backend{"\n"}uvicorn main:app --port 8000
+        cd backend{"\n"}uvicorn main:app --port {portOf(apiUrl)}
       </pre>
       <p className="mt-2 text-sm text-muted-foreground">On Windows, start.bat starts both parts.</p>
       <Button className="mt-5" disabled={retrying} onClick={onRetry} variant="outline">
