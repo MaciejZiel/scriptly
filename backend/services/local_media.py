@@ -28,6 +28,9 @@ ALLOWED_MEDIA_EXTENSIONS = {
 
 # Safety cap to avoid filling the disk with pathological uploads. 1 GB is generous.
 MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
+# Cap for one upload request (several files plus multipart overhead), enforced by the route
+# while the body is received, before Starlette spools it to a temp file.
+MAX_UPLOAD_REQUEST_BYTES = 2 * MAX_UPLOAD_BYTES
 
 
 def _safe_stem(filename: str) -> str:

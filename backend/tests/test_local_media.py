@@ -95,3 +95,14 @@ def test_parallel_uploads_load_the_whisper_model_once(monkeypatch: pytest.Monkey
         local_media._load_whisper_model.cache_clear()
 
     assert len(loads) == 1
+
+
+def test_upload_route_caps_the_request_before_it_is_spooled_to_disk() -> None:
+    # The per-file check in _save_upload_to_disk only runs after Starlette has already spooled
+    # the whole multipart body, so the route itself must refuse oversized requests.
+    import routers.transcript as transcript_router
+
+    [route] = [route for route in transcript_router.router.routes if route.path == "/transcript/upload"]
+
+    assert route.max_body_size == local_media.MAX_UPLOAD_REQUEST_BYTES
+    assert local_media.MAX_UPLOAD_REQUEST_BYTES >= local_media.MAX_UPLOAD_BYTES

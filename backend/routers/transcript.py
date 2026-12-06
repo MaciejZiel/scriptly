@@ -12,7 +12,7 @@ from fastapi import APIRouter, File, UploadFile
 from database import DbSession
 from exceptions import ScriptlyError
 from schemas import TranscriptBatchItem, TranscriptBatchRequest
-from services.local_media import ingest_uploaded_media
+from services.local_media import MAX_UPLOAD_REQUEST_BYTES, ingest_uploaded_media
 from services.transcript_manager import (
     build_success_response,
     fetch_remote_transcript_payload,
@@ -116,7 +116,7 @@ async def fetch_transcripts(payload: TranscriptBatchRequest, db: DbSession) -> l
     return results
 
 
-@router.post("/upload", response_model=list[TranscriptBatchItem])
+@router.post("/upload", response_model=list[TranscriptBatchItem], max_body_size=MAX_UPLOAD_REQUEST_BYTES)
 async def upload_transcripts(
     files: Annotated[list[UploadFile], File()],
     db: DbSession,
