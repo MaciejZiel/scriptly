@@ -1,76 +1,84 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { exportTranscript, type ExportKind, summarizeTranscript, translateTranscript } from "@/lib/api";
 import { normalizeApiError } from "@/lib/utils";
 import type { ApiError, TranscriptRecord } from "@/types";
 
+export type TranslationDirection = "pl_to_en" | "en_to_pl";
+
 export function useTranscript(transcript: TranscriptRecord | null) {
+  const transcriptId = transcript?.id ?? null;
   const [includeTimestamps, setIncludeTimestamps] = useState(true);
   const [translatedText, setTranslatedText] = useState<string | null>(null);
   const [translating, setTranslating] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
-  const [summary, setSummary] = useState<string | null>(null);
+  const [summary, setSummary] = useState<string | null>(transcript?.summary ?? null);
   const [error, setError] = useState<ApiError | null>(null);
+
+  // Requests can outlive the selection. Results are only applied if the user is still
+  // looking at the transcript the request was made for.
+  const currentIdRef = useRef(transcriptId);
+  currentIdRef.current = transcriptId;
+  const isCurrent = (id: number) => currentIdRef.current === id;
+
+  const initialSummaryRef = useRef(transcript?.summary ?? null);
+  initialSummaryRef.current = transcript?.summary ?? null;
 
   useEffect(() => {
     setTranslatedText(null);
-    setSummary(transcript?.summary ?? null);
+    setTranslating(false);
+    setSummarizing(false);
+    setSummary(initialSummaryRef.current);
     setError(null);
-  }, [transcript]);
+  }, [transcriptId]);
 
-  const translate = useCallback(async (direction: "pl_to_en" | "en_to_pl") => {
-    if (!transcript) {
-      return;
-    }
-
-    setTranslating(true);
-    setError(null);
-    try {
-      const response = await translateTranscript(transcript.id, direction);
-      setTranslatedText(response.translated_text);
-    } catch (nextError) {
-      setError(normalizeApiError(nextError));
-    } finally {
-      setTranslating(false);
-    }
-  }, [transcript]);
+  const translate = useCallback(
+    async (direction: TranslationDirection) => {
+      if (transcriptId === null) return;
+      setTranslating(true);
+      setError(null);
+      try {
+        const response = await translateTranscript(transcriptId, direction);
+        if (isCurrent(transcriptId)) setTranslatedText(response.translated_text);
+      } catch (requestError) {
+        if (isCurrent(transcriptId)) setError(normalizeApiError(requestError));
+      } finally {
+        if (isCurrent(transcriptId)) setTranslating(false);
+      }
+    },
+    [transcriptId],
+  );
 
   const summarize = useCallback(async () => {
-    if (!transcript) {
-      return null;
-    }
-
+    if (transcriptId === null) return null;
     setSummarizing(true);
     setError(null);
     try {
-      const response = await summarizeTranscript(transcript.id);
+      const response = await summarizeTranscript(transcriptId);
+      if (!isCurrent(transcriptId)) return null;
       setSummary(response.summary);
       return response.summary;
-    } catch (nextError) {
-      const normalizedError = normalizeApiError(nextError);
-      setError(normalizedError);
+    } catch (requestError) {
+      if (isCurrent(transcriptId)) setError(normalizeApiError(requestError));
       return null;
     } finally {
-      setSummarizing(false);
+      if (isCurrent(transcriptId)) setSummarizing(false);
     }
-  }, [transcript]);
+  }, [transcriptId]);
 
-  const runExport = useCallback(async (kind: ExportKind) => {
-    if (!transcript) {
-      return null;
-    }
-
-    setError(null);
-
-    try {
-      const result = await exportTranscript(kind, transcript.id, includeTimestamps);
-      return result;
-    } catch (nextError) {
-      const normalizedError = normalizeApiError(nextError);
-      setError(normalizedError);
-      return null;
-    }
-  }, [includeTimestamps, transcript]);
+  const runExport = useCallback(
+    async (kind: ExportKind) => {
+      if (transcriptId === null) return null;
+      setError(null);
+      try {
+        return await exportTranscript(kind, transcriptId, includeTimestamps);
+      } catch (requestError) {
+        if (isCurrent(transcriptId)) setError(normalizeApiError(requestError));
+        return null;
+      }
+    },
+    [includeTimestamps, transcriptId],
+  );
 
   return {
     includeTimestamps,
@@ -80,6 +88,7 @@ export function useTranscript(transcript: TranscriptRecord | null) {
     summary,
     summarizing,
     error,
+    clearError: () => setError(null),
     translate,
     summarize,
     runExport,
