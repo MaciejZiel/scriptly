@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 
 import routers.export as export_router
 import routers.history as history_router
@@ -60,6 +62,29 @@ allowed_origin_regex = r"http://(localhost|127\.0\.0\.1):\d+$"
 if settings_config.desktop_mode:
     allowed_origins.extend(["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"])
     allowed_origin_regex = r"(http://(localhost|127\.0\.0\.1):\d+$|https?://tauri\.localhost$|tauri://localhost$)"
+
+_origin_allowed = re.compile(allowed_origin_regex)
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+@app.middleware("http")
+async def refuse_cross_site_writes(request: Request, call_next):
+    # CORS hides responses from other sites but does not stop "simple" requests such as a
+    # multipart form posted to /transcript/upload. Browsers always send Origin on those, so a
+    # write from an unknown origin is refused. Clients without Origin (curl, tests) pass.
+    origin = request.headers.get("origin")
+    if request.method not in _SAFE_METHODS and origin and origin not in allowed_origins:
+        if not _origin_allowed.fullmatch(origin):
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "error_type": "ForbiddenOrigin",
+                    "message": "Request from another site refused.",
+                    "details": "",
+                },
+            )
+    return await call_next(request)
+
 
 # The API only ever runs on this machine. Checking the Host header stops DNS rebinding:
 # a web page whose domain resolves to 127.0.0.1 would otherwise count as same-origin.

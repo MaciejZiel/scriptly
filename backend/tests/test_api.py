@@ -148,3 +148,18 @@ def test_requests_for_other_host_names_are_refused(client: TestClient) -> None:
     # still says attacker.example, so refusing unknown hosts closes that door.
     assert client.get("/health", headers={"host": "attacker.example:8000"}).status_code == 400
     assert client.get("/health", headers={"host": "127.0.0.1:8000"}).status_code == 200
+
+
+def test_state_changing_requests_from_other_sites_are_refused(client: TestClient) -> None:
+    # A form on any website can POST multipart to 127.0.0.1 without a CORS preflight, which
+    # would start Whisper or change settings. Browsers always send Origin on such requests.
+    body = {"key": "gemini_api_key", "value": "AIzaSecretValue123"}
+
+    refused = client.patch("/settings", json=body, headers={"origin": "https://evil.example"})
+    allowed = client.patch("/settings", json=body, headers={"origin": "http://localhost:5173"})
+    no_origin = client.patch("/settings", json=body)
+
+    assert refused.status_code == 403
+    assert allowed.status_code == 200
+    assert no_origin.status_code == 200
+    assert client.get("/health", headers={"origin": "https://evil.example"}).status_code == 200
