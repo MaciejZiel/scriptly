@@ -178,21 +178,21 @@ def _extract_audio_path(source_path: Path, source_type: str) -> Path:
 
 def _transcribe_file_sync(source_path: Path) -> tuple[list[dict[str, float | str]], str]:
     model = _get_whisper_model()
+    normalized_segments: list[dict[str, float | str]] = []
     try:
         segments, info = model.transcribe(str(source_path), vad_filter=True, beam_size=5)
+        # transcribe() returns a lazy generator; decoding (and its errors) happens here.
+        for segment in segments:
+            text = (segment.text or "").strip()
+            if not text:
+                continue
+            start = float(segment.start)
+            end = float(segment.end)
+            normalized_segments.append(
+                TranscriptSegment(text=text, start=start, duration=max(0.0, end - start)).model_dump()
+            )
     except Exception as exc:
         raise TranscriptionError("Local transcription failed.", details=str(exc)) from exc
-
-    normalized_segments: list[dict[str, float | str]] = []
-    for segment in segments:
-        text = (segment.text or "").strip()
-        if not text:
-            continue
-        start = float(segment.start)
-        end = float(segment.end)
-        normalized_segments.append(
-            TranscriptSegment(text=text, start=start, duration=max(0.0, end - start)).model_dump()
-        )
 
     language = getattr(info, "language", "unknown") or "unknown"
     return normalized_segments, language
