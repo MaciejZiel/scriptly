@@ -32,3 +32,21 @@ def test_markup_characters_in_title_and_channel_are_escaped() -> None:
     pdf = build(title="Why <script> tags break things", channel="R&D <live>")
 
     assert pdf.startswith(b"%PDF")
+
+
+def test_youtube_thumbnail_is_drawn_into_the_pdf() -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    jpeg = BytesIO()
+    Image.new("RGB", (480, 270), (20, 40, 60)).save(jpeg, "JPEG")
+
+    pdf = build(thumbnail_blob=jpeg.getvalue())
+
+    assert pdf.startswith(b"%PDF")
+    assert b"/Subtype /Image" in pdf
+
+
+def test_a_broken_thumbnail_does_not_stop_the_export() -> None:
+    assert build(thumbnail_blob=b"not an image").startswith(b"%PDF")

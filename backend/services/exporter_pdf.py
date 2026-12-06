@@ -10,7 +10,6 @@ from PIL import Image as PILImage
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import HRFlowable, Image, Paragraph, SimpleDocTemplate, Spacer
@@ -44,9 +43,13 @@ def _thumbnail(thumbnail_blob: bytes) -> Image | None:
     try:
         image = PILImage.open(BytesIO(thumbnail_blob))
         image.thumbnail((320, 180))
+        resized = BytesIO()
+        image.convert("RGB").save(resized, "JPEG", quality=85)
     except OSError:
         return None
-    return Image(ImageReader(image), width=image.width, height=image.height, hAlign="LEFT")
+    # platypus.Image wants a path or a file object; an ImageReader makes doc.build() fail.
+    resized.seek(0)
+    return Image(resized, width=image.width, height=image.height, hAlign="LEFT")
 
 
 def build_pdf_export(
