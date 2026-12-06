@@ -68,7 +68,9 @@ On Windows, `start.bat` does both (and `stop.bat` stops them).
 
 Settings live in `backend/.env` (copy `backend/.env.example`): the database
 path, the Whisper model size, the Gemini model. The frontend reads
-`VITE_API_URL` from `frontend/.env` if the backend is not on port 8000.
+`VITE_API_URL` from `frontend/.env` if the backend is not on port 8000. The
+backend only answers requests addressed to `localhost` or `127.0.0.1` (a guard
+against DNS rebinding), so it is not meant to be opened from another device.
 
 `yt-dlp` changes often and is not pinned to an old release on purpose. If
 YouTube fetching suddenly breaks, update it first

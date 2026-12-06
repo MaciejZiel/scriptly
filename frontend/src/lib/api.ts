@@ -32,7 +32,8 @@ export const REQUEST_TIMEOUTS = {
   default: 30_000,
   batch: 10 * 60_000,
   upload: 0,
-  summarize: 5 * 60_000,
+  // Up to 20 chunk summaries plus a merge, each allowed 60 s by the backend.
+  summarize: 22 * 60_000,
   translate: 10 * 60_000,
   export: 2 * 60_000,
 } as const;
