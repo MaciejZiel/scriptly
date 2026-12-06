@@ -65,16 +65,18 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
   const searching = needle.length > 0;
   const parts = useMemo(() => blocks.map((block) => splitMatches(block.text, needle)), [blocks, needle]);
   const matchCount = parts.reduce((total, split) => total + (split.length - 1) / 2, 0);
+  // Clamped, because a refetch can change the captions under an open search.
+  const active = Math.min(current, Math.max(matchCount - 1, 0));
 
   useEffect(() => setCurrent(0), [needle, view]);
 
   useEffect(() => {
     if (!searching) return;
-    bodyRef.current?.querySelector(`[data-match="${current}"]`)?.scrollIntoView?.({ block: "center" });
-  }, [current, searching, parts]);
+    bodyRef.current?.querySelector(`[data-match="${active}"]`)?.scrollIntoView?.({ block: "center" });
+  }, [active, searching, parts]);
 
   function step(by: number) {
-    if (matchCount > 0) setCurrent((index) => (index + by + matchCount) % matchCount);
+    if (matchCount > 0) setCurrent((active + by + matchCount) % matchCount);
   }
   const isYouTube = transcript.source_type === "youtube" && Boolean(transcript.video_id);
 
@@ -112,7 +114,7 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
       if (index % 2 === 0) return part;
       const id = matchIndex++;
       return (
-        <mark aria-current={id === current ? "true" : undefined} data-match={id} key={index}>
+        <mark aria-current={id === active ? "true" : undefined} data-match={id} key={index}>
           {part}
         </mark>
       );
@@ -198,7 +200,7 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
                   className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-meta tabular-nums text-muted-foreground"
                   role="status"
                 >
-                  {searching ? (matchCount === 0 ? "No matches" : `${current + 1} of ${matchCount}`) : ""}
+                  {searching ? (matchCount === 0 ? "No matches" : `${active + 1} of ${matchCount}`) : ""}
                 </span>
               </label>
               {searching ? (

@@ -61,4 +61,17 @@ describe("TranscriptReader search", () => {
     expect(screen.getByRole("status").textContent).toBe("No matches");
     expect(screen.getByText("Bake the loaf.")).toBeTruthy();
   });
+
+  it("keeps the counter in range when the captions change under the search", () => {
+    const { rerender } = render(<TranscriptReader onCopy={vi.fn()} onOpenExport={vi.fn()} transcript={transcript} />);
+    const search = screen.getByRole("searchbox", { name: "Search in transcript" });
+    fireEvent.change(search, { target: { value: "starter" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    const refetched = { ...transcript, transcript_json: transcript.transcript_json.slice(0, 1) };
+    rerender(<TranscriptReader onCopy={vi.fn()} onOpenExport={vi.fn()} transcript={refetched} />);
+
+    expect(screen.getByRole("status").textContent).toBe("1 of 1");
+    expect(document.querySelector("mark[aria-current='true']")).not.toBeNull();
+  });
 });
