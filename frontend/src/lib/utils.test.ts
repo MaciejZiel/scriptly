@@ -21,6 +21,12 @@ describe("normalizeApiError", () => {
     });
   });
 
+  it("explains the server's body-size 413, which has no app error shape", () => {
+    const error = { isAxiosError: true, response: { status: 413, data: { detail: "Request Entity Too Large" } } };
+
+    expect(normalizeApiError(error).error_type).toBe("UnsupportedMediaError");
+  });
+
   it("normalizes plain ApiError-like objects", () => {
     const error = {
       error_type: "NetworkError",

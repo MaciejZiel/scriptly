@@ -29,6 +29,11 @@ export function normalizeApiError(error: unknown): ApiError {
     return { error_type: BACKEND_UNREACHABLE, message: "Can't reach the Scriptly backend.", details: "" };
   }
 
+  // Starlette stops an oversized upload before the app sees it, so this 413 has no error_type.
+  if (axiosError?.response?.status === 413 && typeof responseData?.error_type !== "string") {
+    return { error_type: "UnsupportedMediaError", message: "The file is larger than the 1 GB upload limit.", details: "" };
+  }
+
   if (responseData && typeof responseData.error_type === "string" && typeof responseData.message === "string") {
     return {
       error_type: responseData.error_type,

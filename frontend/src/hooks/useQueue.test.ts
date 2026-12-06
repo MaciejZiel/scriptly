@@ -8,10 +8,11 @@ vi.mock("@/lib/api", () => ({
   uploadTranscriptFiles: vi.fn(),
 }));
 
-import { fetchTranscriptBatch } from "@/lib/api";
+import { fetchTranscriptBatch, uploadTranscriptFiles } from "@/lib/api";
 import { canRetry, finishedTranscripts, type QueueItem, useQueue } from "@/hooks/useQueue";
 
 const mockedFetch = vi.mocked(fetchTranscriptBatch);
+const mockedUpload = vi.mocked(uploadTranscriptFiles);
 
 function success(url: string, id: number): TranscriptBatchSuccess {
   return {
@@ -116,6 +117,27 @@ describe("useQueue auto-clear", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("useQueue.enqueueFiles", () => {
+  it("uploads one file per request, so the request size cap is about one file", async () => {
+    const files = [new File(["a"], "a.mp3"), new File(["b"], "b.mp3")];
+    mockedUpload.mockReset();
+    mockedUpload
+      .mockResolvedValueOnce([success("a.mp3", 1)])
+      .mockRejectedValueOnce({ response: { status: 413, data: { detail: "Request Entity Too Large" } } });
+    const { result } = renderHook(() => useQueue());
+
+    await act(async () => {
+      await result.current.enqueueFiles(files);
+    });
+
+    expect(mockedUpload.mock.calls).toEqual([[[files[0]]], [[files[1]]]]);
+    expect(result.current.items.map((item) => [item.label, item.status, item.error?.error_type])).toEqual([
+      ["a.mp3", "done", undefined],
+      ["b.mp3", "error", "UnsupportedMediaError"],
+    ]);
   });
 });
 

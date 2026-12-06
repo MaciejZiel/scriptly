@@ -28,8 +28,8 @@ ALLOWED_MEDIA_EXTENSIONS = {
 
 # Safety cap to avoid filling the disk with pathological uploads. 1 GB is generous.
 MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
-# Cap for one upload request (several files plus multipart overhead), enforced by the route
-# while the body is received, before Starlette spools it to a temp file.
+# Cap for one upload request, enforced by the route while the body is received, before Starlette
+# spools it to a temp file. The frontend sends one file per request; the rest is headroom.
 MAX_UPLOAD_REQUEST_BYTES = 2 * MAX_UPLOAD_BYTES
 
 

@@ -73,14 +73,14 @@ export function finishedTranscripts(items: QueueItem[]): TranscriptBatchSuccess[
 export function useQueue() {
   const [items, setItems] = useState<QueueItem[]>([]);
 
-  const run = useCallback(
+  const add = useCallback((fresh: QueueItem[]) => setItems((current) => [...fresh, ...current]), []);
+
+  const resolve = useCallback(
     async (
       fresh: QueueItem[],
       request: () => Promise<TranscriptBatchItem[]>,
       responseFor: (responses: TranscriptBatchItem[], item: QueueItem, index: number) => TranscriptBatchItem | undefined,
     ) => {
-      setItems((current) => [...fresh, ...current]);
-
       let settled: QueueItem[];
       try {
         const responses = await request();
@@ -102,28 +102,30 @@ export function useQueue() {
       const unique = uniqueUrls(urls);
       if (unique.length === 0) return Promise.resolve([] as QueueItem[]);
       const fresh = unique.map((url) => newItem(url, { kind: "url", url }));
+      add(fresh);
       // The backend dedupes and may answer in any order, so match on the URL it echoes back.
-      return run(
+      return resolve(
         fresh,
         () => fetchTranscriptBatch(unique),
         (responses, item) => responses.find((response) => response.url === item.label),
       );
     },
-    [run],
+    [add, resolve],
   );
 
   const enqueueFiles = useCallback(
-    (files: File[]) => {
-      if (files.length === 0) return Promise.resolve([] as QueueItem[]);
+    async (files: File[]) => {
       const fresh = files.map((file) => newItem(file.name, { kind: "file", file }));
-      // Uploads are never deduped (two files can share a name), so the response keeps the order.
-      return run(
-        fresh,
-        () => uploadTranscriptFiles(files),
-        (responses, _item, index) => responses[index],
-      );
+      add(fresh);
+      // One file per request, one after another: the backend transcribes one at a time anyway,
+      // each row settles as soon as its file is done, and the request size cap stays about one file.
+      const settled: QueueItem[] = [];
+      for (const [index, item] of fresh.entries()) {
+        settled.push(...(await resolve([item], () => uploadTranscriptFiles([files[index]]), (responses) => responses[0])));
+      }
+      return settled;
     },
-    [run],
+    [add, resolve],
   );
 
   const removeItem = useCallback((id: string) => {
