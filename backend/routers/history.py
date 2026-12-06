@@ -10,14 +10,14 @@ from database import DbSession
 from models import TranscriptRecord
 from routers.common import get_transcript_or_404
 from schemas import DeleteResponse, HistoryDetailResponse, HistoryListItem, HistoryUpdateRequest
-from utils import encode_thumbnail, json_load_segments
+from utils import json_load_segments
 
 router = APIRouter(prefix="/history", tags=["history"])
 
 
 def _to_history_list_item(record: TranscriptRecord) -> HistoryListItem:
     # Thumbnails are served by /history/{id}/thumbnail; inlining them as base64 made the
-    # list payload grow by megabytes once the library had a few dozen items.
+    # payload grow by megabytes once the library had a few dozen items.
     return HistoryListItem(
         id=record.id,
         source_type=record.source_type,
@@ -28,7 +28,6 @@ def _to_history_list_item(record: TranscriptRecord) -> HistoryListItem:
         language=record.language,
         label=record.label,
         created_at=record.created_at,
-        thumbnail_base64=None,
         has_thumbnail=bool(record.thumbnail_blob),
     )
 
@@ -52,7 +51,7 @@ def _to_history_detail(record: TranscriptRecord) -> HistoryDetailResponse:
         video_published_at=record.video_published_at,
         created_at=record.created_at,
         updated_at=record.updated_at,
-        thumbnail_base64=encode_thumbnail(record.thumbnail_blob),
+        has_thumbnail=bool(record.thumbnail_blob),
     )
 
 

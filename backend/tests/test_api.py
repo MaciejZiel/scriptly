@@ -20,7 +20,7 @@ def test_history_lists_newest_first_without_inline_thumbnails(client: TestClient
 
     assert [item["title"] for item in items] == ["Newer", "Older"]
     assert items[0]["has_thumbnail"] is True
-    assert items[0]["thumbnail_base64"] is None
+    assert "thumbnail_base64" not in items[0]
     assert items[1]["has_thumbnail"] is False
 
 
@@ -33,6 +33,17 @@ def test_history_search_matches_title_channel_and_label(client: TestClient, make
     titles = {item["title"] for item in client.get("/history", params={"search": "bread"}).json()}
 
     assert titles == {"Other", "Unrelated"}
+
+
+def test_history_detail_points_to_the_thumbnail_endpoint(client: TestClient, make_transcript) -> None:
+    with_thumb = make_transcript(thumbnail_blob=b"\xff\xd8jpeg")
+    without_thumb = make_transcript()
+
+    detail = client.get(f"/history/{with_thumb.id}").json()
+
+    assert detail["has_thumbnail"] is True
+    assert "thumbnail_base64" not in detail
+    assert client.get(f"/history/{without_thumb.id}").json()["has_thumbnail"] is False
 
 
 def test_history_detail_and_missing_item(client: TestClient, make_transcript) -> None:

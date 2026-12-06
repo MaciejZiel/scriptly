@@ -64,9 +64,6 @@ class HistoryListItem(BaseModel):
     language: str
     label: str | None = None
     created_at: datetime
-    # Base64 is retained only for backward compatibility. New clients should use
-    # `has_thumbnail` + GET /history/{id}/thumbnail to avoid payload bloat.
-    thumbnail_base64: str | None = None
     has_thumbnail: bool = False
 
 
@@ -88,7 +85,7 @@ class HistoryDetailResponse(BaseModel):
     video_published_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
-    thumbnail_base64: str | None = None
+    has_thumbnail: bool = False
 
 
 class HistoryUpdateRequest(BaseModel):
