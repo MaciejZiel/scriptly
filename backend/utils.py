@@ -5,7 +5,6 @@ import json
 import math
 import re
 from datetime import datetime
-from io import BytesIO
 from urllib.parse import parse_qs, urlparse
 
 from exceptions import InvalidURLError
@@ -107,10 +106,3 @@ def parse_published_at(raw_value: str | None) -> datetime | None:
         except ValueError:
             continue
     return None
-
-
-def bytes_io(data: bytes) -> BytesIO:
-    stream = BytesIO()
-    stream.write(data)
-    stream.seek(0)
-    return stream

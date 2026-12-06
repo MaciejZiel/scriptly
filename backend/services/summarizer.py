@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 
 from config import get_settings
@@ -136,7 +135,7 @@ def _summarize_with_gemini(text: str, api_key: str) -> str:
     return summary
 
 
-def _summarize_sync(text: str, language: str, gemini_api_key: str) -> str:
+def summarize_text(text: str, language: str, gemini_api_key: str) -> str:
     if not language.lower().startswith("en"):
         raise UnsupportedLanguageError(
             "Summary is only available for English transcripts in this version.",
@@ -175,7 +174,3 @@ def _summarize_sync(text: str, language: str, gemini_api_key: str) -> str:
         return chunk_summaries[0]
 
     return _summarize_with_gemini("\n".join(chunk_summaries), gemini_api_key)
-
-
-async def summarize_text(text: str, language: str, gemini_api_key: str) -> str:
-    return await asyncio.to_thread(_summarize_sync, text, language, gemini_api_key)

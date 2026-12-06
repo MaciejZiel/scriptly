@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
 import time
@@ -168,7 +167,7 @@ def _translate_chunk(translator, chunk: str) -> str:
     )
 
 
-def _translate_sync(text: str, direction: str) -> str:
+def translate_text(text: str, direction: str) -> str:
     if direction not in SUPPORTED_DIRECTIONS:
         raise UnsupportedLanguageError("Unsupported translation direction.", details=direction)
 
@@ -213,7 +212,3 @@ def _iterate_with_throttle(chunks: Iterable[str]) -> Iterable[str]:
         if idx > 0 and INTER_CHUNK_DELAY_SECONDS > 0:
             time.sleep(INTER_CHUNK_DELAY_SECONDS)
         yield chunk
-
-
-async def translate_text(text: str, direction: str) -> str:
-    return await asyncio.to_thread(_translate_sync, text, direction)

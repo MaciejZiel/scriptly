@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, File, UploadFile
 
-from database import get_db
+from database import DbSession
 from exceptions import ScriptlyError
 from schemas import TranscriptBatchItem, TranscriptBatchRequest
 from services.local_media import ingest_uploaded_media
@@ -79,7 +79,7 @@ def _dedupe_urls(urls: list[str]) -> list[str]:
 
 
 @router.post("/batch", response_model=list[TranscriptBatchItem])
-async def fetch_transcripts(payload: TranscriptBatchRequest, db: Session = Depends(get_db)) -> list[dict[str, object]]:
+async def fetch_transcripts(payload: TranscriptBatchRequest, db: DbSession) -> list[dict[str, object]]:
     unique_urls = _dedupe_urls(list(payload.urls))
     if not unique_urls:
         return []
@@ -97,7 +97,7 @@ async def fetch_transcripts(payload: TranscriptBatchRequest, db: Session = Depen
             continue
 
         try:
-            record = upsert_transcript_record(db, remote_result)
+            record = await asyncio.to_thread(upsert_transcript_record, db, remote_result)
             results.append(build_success_response(record))
         except Exception as exc:  # noqa: BLE001 - never let a single bad DB op sink the batch
             db.rollback()
@@ -108,8 +108,8 @@ async def fetch_transcripts(payload: TranscriptBatchRequest, db: Session = Depen
 
 @router.post("/upload", response_model=list[TranscriptBatchItem])
 async def upload_transcripts(
-    files: list[UploadFile] = File(...),
-    db: Session = Depends(get_db),
+    files: Annotated[list[UploadFile], File()],
+    db: DbSession,
 ) -> list[dict[str, object]]:
     results: list[dict[str, object]] = []
 
@@ -117,7 +117,7 @@ async def upload_transcripts(
         file_label = source_file.filename or "upload"
         try:
             local_payload = await ingest_uploaded_media(source_file)
-            record = upsert_transcript_record(db, local_payload)
+            record = await asyncio.to_thread(upsert_transcript_record, db, local_payload)
             results.append(build_success_response(record))
         except Exception as exc:  # noqa: BLE001
             db.rollback()
