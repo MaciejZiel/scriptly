@@ -4,7 +4,7 @@ python-multipart==0.0.34
 sqlalchemy==2.1.10
 python-dotenv==1.2.4
 pydantic-settings==2.16.4
-youtube-transcript-api==0.6.2
+youtube-transcript-api==1.2.6
 # yt-dlp has to keep up with YouTube changes, so it is not pinned to an exact release.
 yt-dlp>=2026.12.6
 deep-translator==1.11.4
