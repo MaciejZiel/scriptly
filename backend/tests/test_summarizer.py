@@ -92,3 +92,32 @@ def test_unexpected_errors_do_not_echo_exception_text(make_transcript, monkeypat
     assert response.status_code == 500
     assert response.json()["error_type"] == "InternalServerError"
     assert API_KEY not in response.text
+
+
+def test_polish_transcript_is_summarized_in_polish(gemini_calls: list[dict[str, Any]]) -> None:
+    summary = summarizer.summarize_text("Dzisiaj pieczemy chleb na zakwasie.", "pl", API_KEY)
+
+    prompt = gemini_calls[0]["json"]["contents"][0]["parts"][0]["text"]
+    assert summary == "- point one\n- point two"
+    assert "in Polish" in prompt
+
+
+def test_other_languages_are_rejected_before_calling_gemini(gemini_calls: list[dict[str, Any]]) -> None:
+    from exceptions import UnsupportedLanguageError
+
+    with pytest.raises(UnsupportedLanguageError):
+        summarizer.summarize_text("Heute backen wir Brot.", "de", API_KEY)
+
+    assert gemini_calls == []
+
+
+def test_transcript_over_the_chunk_limit_gets_its_own_error(gemini_calls: list[dict[str, Any]]) -> None:
+    from exceptions import TranscriptTooLongError
+
+    words_per_line = summarizer.GEMINI_MAX_WORDS_PER_CHUNK
+    text = "\n".join("word " * words_per_line for _ in range(summarizer.GEMINI_MAX_INPUT_CHUNKS + 1))
+
+    with pytest.raises(TranscriptTooLongError):
+        summarizer.summarize_text(text, "en", API_KEY)
+
+    assert gemini_calls == []

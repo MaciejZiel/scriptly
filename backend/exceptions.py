@@ -69,3 +69,8 @@ class TranscriptionError(ScriptlyError):
 class NotFoundError(ScriptlyError):
     status_code = 404
     error_type = "NotFoundError"
+
+
+class TranscriptTooLongError(ScriptlyError):
+    status_code = 422
+    error_type = "TranscriptTooLongError"

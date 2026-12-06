@@ -5,7 +5,9 @@ import re
 import time
 from collections.abc import Iterable
 
-from exceptions import NetworkError, UnsupportedLanguageError
+from deep_translator import GoogleTranslator
+
+from exceptions import NetworkError, TranscriptTooLongError, UnsupportedLanguageError
 
 logger = logging.getLogger(__name__)
 
@@ -173,19 +175,14 @@ def translate_text(text: str, direction: str) -> str:
 
     source, target = SUPPORTED_DIRECTIONS[direction]
 
-    try:
-        from deep_translator import GoogleTranslator
-    except ImportError as exc:
-        raise NetworkError("deep-translator is not installed.", details=str(exc)) from exc
-
     chunks = _build_chunks(text)
     if not chunks:
         return ""
 
     if len(chunks) > MAX_CHUNKS_PER_CALL:
-        raise UnsupportedLanguageError(
-            "Transcript is too long to translate in one pass.",
-            details=f"{len(chunks)} chunks > limit {MAX_CHUNKS_PER_CALL}.",
+        raise TranscriptTooLongError(
+            "This transcript is too long to translate.",
+            details=f"{len(chunks)} parts, the limit is {MAX_CHUNKS_PER_CALL}.",
         )
 
     try:
