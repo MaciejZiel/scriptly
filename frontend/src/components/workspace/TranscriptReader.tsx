@@ -214,11 +214,11 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
             </div>
 
             <div className="ml-auto flex gap-1 sm:ml-0">
-              <Button aria-label="Copy transcript" onClick={onCopy} size="sm" variant="ghost">
+              <Button aria-label="Copy transcript" className="max-sm:w-10 max-sm:px-0" onClick={onCopy} size="sm" variant="ghost">
                 <Copy aria-hidden size={15} />
                 <span className="hidden sm:inline">Copy</span>
               </Button>
-              <Button aria-label="Export transcript" onClick={onOpenExport} size="sm" variant="ghost">
+              <Button aria-label="Export transcript" className="max-sm:w-10 max-sm:px-0" onClick={onOpenExport} size="sm" variant="ghost">
                 <Download aria-hidden size={15} />
                 <span className="hidden sm:inline">Export</span>
               </Button>

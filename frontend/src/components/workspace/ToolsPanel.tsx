@@ -150,7 +150,7 @@ function NotesTab({ transcript, onSave }: ToolsPanelProps) {
           <SaveStatus state={labelState} />
         </div>
         <input
-          className="h-9 w-full rounded border border-input bg-background px-3 text-sm placeholder:text-muted-foreground"
+          className="h-10 w-full sm:h-9 rounded border border-input bg-background px-3 text-sm placeholder:text-muted-foreground"
           id="transcript-label"
           onBlur={() => void save("label", label.trim(), setLabelState)}
           onChange={(event) => setLabel(event.target.value)}

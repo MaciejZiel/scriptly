@@ -70,7 +70,7 @@ export function LibraryRail({
       <div className="flex h-14 shrink-0 items-center gap-2 pl-4 pr-2">
         <span className="flex-1 text-base font-bold tracking-tight">Scriptly</span>
         <Link
-          className="flex h-9 items-center gap-2 rounded px-2.5 text-sm text-rail-muted hover:bg-rail-hover hover:text-rail-foreground"
+          className="flex h-10 items-center sm:h-9 gap-2 rounded px-2.5 text-sm text-rail-muted hover:bg-rail-hover hover:text-rail-foreground"
           to="/settings"
         >
           <Settings aria-hidden size={16} />
@@ -79,7 +79,7 @@ export function LibraryRail({
         {onClose ? (
           <button
             aria-label="Close library"
-            className="flex h-9 w-9 items-center justify-center rounded text-rail-muted hover:bg-rail-hover hover:text-rail-foreground"
+            className="flex h-10 w-10 items-center sm:h-9 sm:w-9 justify-center rounded text-rail-muted hover:bg-rail-hover hover:text-rail-foreground"
             onClick={onClose}
             type="button"
           >
@@ -93,7 +93,7 @@ export function LibraryRail({
           <span className="sr-only">Search library</span>
           <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-rail-muted" size={15} />
           <input
-            className="h-9 w-full rounded border border-rail-muted/60 bg-transparent pl-9 pr-3 text-sm text-rail-foreground placeholder:text-rail-muted"
+            className="h-10 w-full sm:h-9 rounded border border-rail-muted/60 bg-transparent pl-9 pr-3 text-sm text-rail-foreground placeholder:text-rail-muted"
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Search titles, channels, labels"
             type="search"
