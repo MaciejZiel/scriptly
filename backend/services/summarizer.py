@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import logging
 
+import requests
+
 from config import get_settings
 from exceptions import NetworkError, NoApiKeyError, RateLimitError, UnsupportedLanguageError
 
 logger = logging.getLogger(__name__)
 
 
+GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 GEMINI_REQUEST_TIMEOUT_SECONDS = 60
 GEMINI_MAX_WORDS_PER_CHUNK = 850
 GEMINI_MAX_INPUT_CHUNKS = 20  # chunked summary + final merge → safety limit
@@ -46,16 +49,10 @@ def _extract_gemini_error(response_text: str) -> str:
 
 
 def _summarize_with_gemini(text: str, api_key: str) -> str:
-    try:
-        import requests
-    except ImportError as exc:
-        raise NetworkError("requests is not installed.", details=str(exc)) from exc
-
     settings = get_settings()
-    api_url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{settings.gemini_summarization_model}:generateContent?key={api_key}"
-    )
+    # The key goes in a header: requests includes the full URL in exception messages,
+    # so a ?key= query parameter would end up in logs and API error details.
+    api_url = f"{GEMINI_API_BASE}/{settings.gemini_summarization_model}:generateContent"
     prompt = (
         "Summarize the following English transcript in 4-7 concise bullet points. "
         "Keep it factual, readable, and avoid filler.\n\n"
@@ -77,19 +74,18 @@ def _summarize_with_gemini(text: str, api_key: str) -> str:
     }
 
     try:
-        response = requests.post(api_url, json=payload, timeout=GEMINI_REQUEST_TIMEOUT_SECONDS)
+        response = requests.post(
+            api_url,
+            json=payload,
+            headers={"x-goog-api-key": api_key},
+            timeout=GEMINI_REQUEST_TIMEOUT_SECONDS,
+        )
     except requests.Timeout as exc:
-        raise NetworkError(
-            "Gemini request timed out. Try again in a moment.",
-            details=str(exc),
-        ) from exc
+        raise NetworkError("Gemini request timed out. Try again in a moment.", details="timeout") from exc
     except requests.ConnectionError as exc:
-        raise NetworkError(
-            "Cannot reach Gemini. Check your internet connection.",
-            details=str(exc),
-        ) from exc
+        raise NetworkError("Cannot reach Gemini. Check your internet connection.", details="connection error") from exc
     except requests.RequestException as exc:
-        raise NetworkError("Gemini summarization request failed.", details=str(exc)) from exc
+        raise NetworkError("Gemini summarization request failed.", details=type(exc).__name__) from exc
 
     status = response.status_code
     body_text = _extract_gemini_error(response.text)

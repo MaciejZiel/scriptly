@@ -29,7 +29,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=500,
             content={
                 "error_type": "InternalServerError",
-                "message": "An unexpected server error occurred.",
-                "details": str(exc),
+                "message": "An unexpected server error occurred. The backend log has the traceback.",
+                "details": "",
             },
         )

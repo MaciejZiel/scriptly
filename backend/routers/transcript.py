@@ -61,8 +61,8 @@ def _error_entry(url: str, exc: Exception) -> dict[str, object]:
         "status": "error",
         "url": url,
         "error_type": "InternalServerError",
-        "message": "An unexpected error occurred while processing this item.",
-        "details": str(exc),
+        "message": "An unexpected error occurred while processing this item. The backend log has the traceback.",
+        "details": "",
     }
 
 
