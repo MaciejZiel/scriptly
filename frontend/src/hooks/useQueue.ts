@@ -52,6 +52,19 @@ function settle(item: QueueItem, response: TranscriptBatchItem | undefined): Que
   };
 }
 
+// Retrying these gives the same answer: the link or file itself has to change.
+const PERMANENT_ERRORS = new Set([
+  "InvalidURLError",
+  "UnsupportedMediaError",
+  "NoTranscriptError",
+  "PrivateVideoError",
+  "UnsupportedLanguageError",
+]);
+
+export function canRetry(item: QueueItem) {
+  return item.status === "error" && !PERMANENT_ERRORS.has(item.error?.error_type ?? "");
+}
+
 /** The transcripts that came back from a settled batch. */
 export function finishedTranscripts(items: QueueItem[]): TranscriptBatchSuccess[] {
   return items.flatMap((item) => (item.result ? [item.result] : []));

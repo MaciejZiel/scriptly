@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { BackendDown } from "@/components/workspace/BackendDown";
-import { Composer, type ComposerResult } from "@/components/workspace/Composer";
+import { Composer } from "@/components/workspace/Composer";
 import { DeleteDialog } from "@/components/workspace/DeleteDialog";
 import { EmptyState } from "@/components/workspace/EmptyState";
 import { LibraryRail } from "@/components/workspace/LibraryRail";
@@ -41,6 +41,8 @@ export function WorkspacePage() {
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [exporting, setExporting] = useState<ExportKind | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [links, setLinks] = useState("");
+  const [refreshedIds, setRefreshedIds] = useState<ReadonlySet<number>>(new Set());
 
   const { items, search, selectedId, selectedItem, loadHistory, selectHistoryItem } = history;
   const backendDown = history.error?.error_type === BACKEND_UNREACHABLE;
@@ -64,19 +66,25 @@ export function WorkspacePage() {
     [selectHistoryItem],
   );
 
-  async function handleSubmit(urls: string[], files: File[]): Promise<ComposerResult> {
-    const [fromUrls, fromFiles] = await Promise.all([queue.enqueue(urls), queue.enqueueFiles(files)]);
-    const done = finishedTranscripts([...fromUrls, ...fromFiles]);
+  async function handleSubmit(urls: string[], files: File[]) {
+    const known = new Set(items.map((item) => item.id));
+    const settled = (await Promise.all([queue.enqueue(urls), queue.enqueueFiles(files)])).flat();
+    const done = finishedTranscripts(settled);
+    const refreshed = done.filter((item) => known.has(item.id)).map((item) => item.id);
+    if (refreshed.length > 0) setRefreshedIds((current) => new Set([...current, ...refreshed]));
     if (done.length > 0) {
       await loadHistory(search);
       await selectHistoryItem(done[0].id);
     }
-    // Matched by queue item, not by name: two different files can be called lecture.mp3.
-    const failed = [...fromUrls, ...fromFiles].filter((item) => item.status !== "done");
-    return {
-      failedUrls: failed.flatMap((item) => (item.retry.kind === "url" ? [item.retry.url] : [])),
-      failedFiles: failed.flatMap((item) => (item.retry.kind === "file" ? [item.retry.file] : [])),
-    };
+  }
+
+  // A link YouTube can't use goes back into the box to be fixed, instead of a Retry that would fail again.
+  function handleEdit(queueId: string) {
+    const item = queue.items.find((candidate) => candidate.id === queueId);
+    if (item?.retry.kind !== "url") return;
+    setLinks((current) => [current.trim(), item.retry.kind === "url" ? item.retry.url : ""].filter(Boolean).join("\n"));
+    queue.removeItem(queueId);
+    document.getElementById("composer-links")?.focus();
   }
 
   async function handleRetry(queueId: string) {
@@ -191,13 +199,15 @@ export function WorkspacePage() {
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="shrink-0 border-b bg-muted/60">
                 <div className="mx-auto max-w-reader space-y-2 px-4 py-3 sm:px-8">
-                  <Composer onSubmit={handleSubmit} />
+                  <Composer links={links} onLinksChange={setLinks} onSubmit={(urls, files) => void handleSubmit(urls, files)} />
                   <div className="max-h-48 overflow-y-auto">
                     <QueueList
                       items={queue.items}
                       onDismiss={queue.removeItem}
+                      onEdit={handleEdit}
                       onOpen={openTranscript}
                       onRetry={(id) => void handleRetry(id)}
+                      refreshedIds={refreshedIds}
                     />
                   </div>
                   <ErrorNote error={history.error} />

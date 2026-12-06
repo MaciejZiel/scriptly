@@ -9,7 +9,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import { fetchTranscriptBatch } from "@/lib/api";
-import { finishedTranscripts, type QueueItem, useQueue } from "@/hooks/useQueue";
+import { canRetry, finishedTranscripts, type QueueItem, useQueue } from "@/hooks/useQueue";
 
 const mockedFetch = vi.mocked(fetchTranscriptBatch);
 
@@ -116,5 +116,19 @@ describe("useQueue auto-clear", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("canRetry", () => {
+  it("offers Retry for errors that can go away, not for a bad link or file", () => {
+    const failed = (error_type: string) =>
+      ({ status: "error", error: { error_type, message: "", details: "" } }) as QueueItem;
+
+    expect(canRetry(failed("NetworkError"))).toBe(true);
+    expect(canRetry(failed("RateLimitError"))).toBe(true);
+    expect(canRetry(failed("BackendUnreachable"))).toBe(true);
+    expect(canRetry(failed("InvalidURLError"))).toBe(false);
+    expect(canRetry(failed("UnsupportedMediaError"))).toBe(false);
+    expect(canRetry(failed("NoTranscriptError"))).toBe(false);
   });
 });

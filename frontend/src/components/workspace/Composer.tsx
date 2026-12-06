@@ -1,5 +1,5 @@
 import { DragEvent, useRef, useState } from "react";
-import { FileAudio2, Film, Loader2, Paperclip, X } from "lucide-react";
+import { FileAudio2, Film, Paperclip, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { parseLinks } from "@/lib/transcript";
@@ -16,34 +16,28 @@ function mergeFiles(current: File[], incoming: File[]) {
   return [...current, ...incoming.filter((file) => ACCEPTED.test(file.name) && !known.has(fileKey(file)))];
 }
 
-export type ComposerResult = { failedUrls: string[]; failedFiles: File[] };
-
 type ComposerProps = {
-  onSubmit: (urls: string[], files: File[]) => Promise<ComposerResult>;
+  links: string;
+  onLinksChange: (links: string) => void;
+  /** Hands the links and files to the queue; the form is free again right away. */
+  onSubmit: (urls: string[], files: File[]) => void;
 };
 
-export function Composer({ onSubmit }: ComposerProps) {
-  const [links, setLinks] = useState("");
+export function Composer({ links, onLinksChange: setLinks, onSubmit }: ComposerProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const urls = parseLinks(links);
-  const disabled = submitting || (urls.length === 0 && files.length === 0);
+  const disabled = urls.length === 0 && files.length === 0;
 
-  async function handleSubmit(event: { preventDefault: () => void }) {
+  function handleSubmit(event: { preventDefault: () => void }) {
     event.preventDefault();
     if (disabled) return;
-    setSubmitting(true);
-    try {
-      // Whatever failed stays in the form so it can be fixed or retried without pasting again.
-      const { failedUrls, failedFiles } = await onSubmit(urls, files);
-      setLinks(failedUrls.join("\n"));
-      setFiles(failedFiles);
-    } finally {
-      setSubmitting(false);
-    }
+    // Progress and failures live in the queue below; the form clears so more can be added.
+    onSubmit(urls, files);
+    setLinks("");
+    setFiles([]);
   }
 
   function handleDrop(event: DragEvent) {
@@ -55,7 +49,7 @@ export function Composer({ onSubmit }: ComposerProps) {
       return;
     }
     const text = event.dataTransfer.getData("text/plain");
-    if (text) setLinks((current) => [current.trim(), text.trim()].filter(Boolean).join("\n"));
+    if (text) setLinks([links.trim(), text.trim()].filter(Boolean).join("\n"));
   }
 
   return (
@@ -82,7 +76,7 @@ export function Composer({ onSubmit }: ComposerProps) {
         id="composer-links"
         onChange={(event) => setLinks(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void handleSubmit(event);
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) handleSubmit(event);
         }}
         placeholder={dragging ? "Drop mp3 or mp4 files, or a link" : "Paste YouTube links, one per line"}
         rows={1}
@@ -133,8 +127,7 @@ export function Composer({ onSubmit }: ComposerProps) {
           Files are transcribed on this computer with Whisper.
         </span>
         <Button className="ml-auto" disabled={disabled} size="sm" type="submit">
-          {submitting ? <Loader2 aria-hidden className="animate-spin" size={15} /> : null}
-          {submitting ? "Fetching…" : "Get transcript"}
+          Get transcript
         </Button>
       </div>
     </form>

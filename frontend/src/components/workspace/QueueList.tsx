@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertCircle, Check, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { QueueItem } from "@/hooks/useQueue";
+import { canRetry, type QueueItem } from "@/hooks/useQueue";
 import { formatTimecode } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
 
@@ -19,13 +19,16 @@ function useSecondTicker(active: boolean) {
 
 type QueueListProps = {
   items: QueueItem[];
+  /** Transcripts that were already in the library before this fetch. */
+  refreshedIds: ReadonlySet<number>;
   onOpen: (id: number) => void;
   onRetry: (id: string) => void;
+  onEdit: (id: string) => void;
   onDismiss: (id: string) => void;
 };
 
 /** Everything that was submitted: running with elapsed time, finished, or failed with the reason. */
-export function QueueList({ items, onOpen, onRetry, onDismiss }: QueueListProps) {
+export function QueueList({ items, refreshedIds, onOpen, onRetry, onEdit, onDismiss }: QueueListProps) {
   const now = useSecondTicker(items.some((item) => item.status === "fetching"));
   if (items.length === 0) return null;
 
@@ -59,6 +62,9 @@ export function QueueList({ items, onOpen, onRetry, onDismiss }: QueueListProps)
             {item.status === "error" && item.error ? (
               <p className="text-meta text-destructive">{item.error.message}</p>
             ) : null}
+            {item.status === "done" && item.result && refreshedIds.has(item.result.id) ? (
+              <p className="text-meta text-muted-foreground">Already in your library, updated</p>
+            ) : null}
           </div>
 
           <div className="-my-1 ml-auto flex shrink-0 gap-1 max-sm:basis-full max-sm:justify-end">
@@ -67,9 +73,13 @@ export function QueueList({ items, onOpen, onRetry, onDismiss }: QueueListProps)
                 Open
               </Button>
             ) : null}
-            {item.status === "error" ? (
+            {canRetry(item) ? (
               <Button onClick={() => onRetry(item.id)} size="sm" variant="outline">
                 Retry
+              </Button>
+            ) : item.status === "error" && item.kind === "url" ? (
+              <Button onClick={() => onEdit(item.id)} size="sm" variant="outline">
+                Edit link
               </Button>
             ) : null}
             {item.status !== "fetching" ? (
