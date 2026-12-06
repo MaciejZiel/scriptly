@@ -37,29 +37,30 @@ export function LibraryRail({
 
   useEffect(() => {
     if (selectedId == null) return;
-    listRef.current?.querySelector(`[data-id="${selectedId}"]`)?.scrollIntoView({ block: "nearest" });
+    listRef.current?.querySelector(`[data-id="${selectedId}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [selectedId]);
 
+  // Arrows only move focus (a listbox-style roving focus); Enter or a click opens. Opening on
+  // every arrow press closed the phone drawer on the first key and loaded every transcript passed.
   function handleKeyDown(event: KeyboardEvent<HTMLUListElement>) {
-    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
-    if (items.length === 0 || !keys.includes(event.key)) return;
+    const buttons = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("[data-open]") ?? []);
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (current < 0) return;
+
+    if (event.key === "Delete") {
+      event.preventDefault();
+      onDelete(items[current].id);
+      return;
+    }
+
+    const last = buttons.length - 1;
+    const next = { ArrowDown: Math.min(last, current + 1), ArrowUp: Math.max(0, current - 1), Home: 0, End: last }[
+      event.key
+    ];
+    if (next === undefined) return;
     event.preventDefault();
-
-    const current = items.findIndex((item) => item.id === selectedId);
-    const last = items.length - 1;
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? last
-          : event.key === "ArrowDown"
-            ? Math.min(last, current + 1)
-            : Math.max(0, current < 0 ? last : current - 1);
-
-    const target = items[next];
-    if (!target) return;
-    onSelect(target.id);
-    listRef.current?.querySelector<HTMLButtonElement>(`[data-id="${target.id}"] [data-open]`)?.focus();
+    buttons[next].focus();
+    buttons[next].scrollIntoView?.({ block: "nearest" });
   }
 
   const searching = search.trim().length > 0;
@@ -131,6 +132,7 @@ export function LibraryRail({
                 />
                 <button
                   aria-current={selected ? "true" : undefined}
+                  aria-keyshortcuts="Delete"
                   className="min-w-0 flex-1 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-caption"
                   data-open
                   onClick={() => onSelect(item.id)}
@@ -152,6 +154,7 @@ export function LibraryRail({
                 </button>
                 <button
                   aria-label={`Delete “${item.title}”`}
+                  tabIndex={-1}
                   className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded text-rail-muted opacity-0 hover:bg-rail-line hover:text-rail-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                   onClick={() => onDelete(item.id)}
                   type="button"
