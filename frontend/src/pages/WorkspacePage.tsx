@@ -11,7 +11,7 @@ import { DeleteDialog } from "@/components/workspace/DeleteDialog";
 import { EmptyState } from "@/components/workspace/EmptyState";
 import { LibraryRail } from "@/components/workspace/LibraryRail";
 import { QueueList } from "@/components/workspace/QueueList";
-import { ToolsPanel, type ToolsPanelProps } from "@/components/workspace/ToolsPanel";
+import { ToolsPanel, type ToolsPanelProps, type ToolsTab } from "@/components/workspace/ToolsPanel";
 import { TranscriptReader } from "@/components/workspace/TranscriptReader";
 import { useHistory } from "@/hooks/useHistory";
 import { finishedTranscripts, useQueue } from "@/hooks/useQueue";
@@ -42,6 +42,7 @@ export function WorkspacePage() {
   const [exporting, setExporting] = useState<ExportKind | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [links, setLinks] = useState("");
+  const [toolsTab, setToolsTab] = useState<ToolsTab>("notes");
   const [refreshedIds, setRefreshedIds] = useState<ReadonlySet<number>>(new Set());
 
   const { items, search, selectedId, selectedItem, loadHistory, selectHistoryItem } = history;
@@ -153,6 +154,8 @@ export function WorkspacePage() {
   );
 
   const toolsProps: Omit<ToolsPanelProps, "transcript"> = {
+    tab: toolsTab,
+    onTabChange: setToolsTab,
     error: transcript.error,
     onDismissError: transcript.clearError,
     onSave: (patch) => history.patchHistoryItem(selectedItem!.id, patch),
@@ -218,6 +221,11 @@ export function WorkspacePage() {
                 <TranscriptReader
                   key={selectedItem.id}
                   onCopy={() => void copyText(selectedItem.transcript_text)}
+                  onOpenExport={() => {
+                    setToolsTab("export");
+                    // On wide screens the panel is already visible; smaller ones open it as a sheet.
+                    if (!window.matchMedia("(min-width: 1280px)").matches) setToolsOpen(true);
+                  }}
                   onOpenTools={() => setToolsOpen(true)}
                   transcript={selectedItem}
                 />

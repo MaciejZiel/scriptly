@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useState } from "react";
-import { Copy, ExternalLink, PanelRight, Search } from "lucide-react";
+import { Copy, Download, ExternalLink, PanelRight, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { countWords, formatCount, formatDate, formatLength, sourceName } from "@/lib/format";
@@ -44,10 +44,11 @@ function joinText(segments: TranscriptSegment[]) {
 type TranscriptReaderProps = {
   transcript: TranscriptRecord;
   onCopy: () => void;
+  onOpenExport: () => void;
   onOpenTools?: () => void;
 };
 
-export function TranscriptReader({ transcript, onCopy, onOpenTools }: TranscriptReaderProps) {
+export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools }: TranscriptReaderProps) {
   const [view, setView] = useState<View>("paragraphs");
   const [query, setQuery] = useState("");
 
@@ -140,7 +141,7 @@ export function TranscriptReader({ transcript, onCopy, onOpenTools }: Transcript
                 <button
                   aria-pressed={view === id}
                   className={cn(
-                    "h-8 rounded-sm px-2 text-sm text-muted-foreground hover:text-foreground sm:px-2.5",
+                    "h-10 rounded-sm px-2 text-sm text-muted-foreground hover:text-foreground sm:h-8 sm:px-2.5",
                     view === id && "bg-muted font-medium text-foreground",
                   )}
                   key={id}
@@ -176,6 +177,10 @@ export function TranscriptReader({ transcript, onCopy, onOpenTools }: Transcript
               <Button aria-label="Copy transcript" onClick={onCopy} size="sm" variant="ghost">
                 <Copy aria-hidden size={15} />
                 <span className="hidden sm:inline">Copy</span>
+              </Button>
+              <Button aria-label="Export transcript" onClick={onOpenExport} size="sm" variant="ghost">
+                <Download aria-hidden size={15} />
+                <span className="hidden sm:inline">Export</span>
               </Button>
               {onOpenTools ? (
                 <Button className="xl:hidden" onClick={onOpenTools} size="sm" variant="outline">

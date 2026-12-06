@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { KeyboardEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Download, Loader2, X } from "lucide-react";
 
@@ -11,9 +11,9 @@ import type { ExportKind } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { ApiError, TranscriptRecord } from "@/types";
 
-type Tab = "notes" | "translate" | "summary" | "export";
+export type ToolsTab = "notes" | "translate" | "summary" | "export";
 
-const TABS: { id: Tab; label: string }[] = [
+const TABS: { id: ToolsTab; label: string }[] = [
   { id: "notes", label: "Notes" },
   { id: "translate", label: "Translate" },
   { id: "summary", label: "Summary" },
@@ -39,6 +39,8 @@ function SaveStatus({ state }: { state: SaveState }) {
 
 export type ToolsPanelProps = {
   transcript: TranscriptRecord;
+  tab: ToolsTab;
+  onTabChange: (tab: ToolsTab) => void;
   error: ApiError | null;
   onDismissError: () => void;
   onSave: (patch: { label?: string; notes?: string }) => Promise<unknown>;
@@ -57,15 +59,28 @@ export type ToolsPanelProps = {
   onClose?: () => void;
 };
 
-/** Notes, translation, summary and export for the open transcript. Remount it per transcript (key). */
+/** Notes, translation, summary and export for the open transcript. The parent owns the tab so
+ * the reader's Export button can open it. Remount it per transcript (key). */
 export function ToolsPanel(props: ToolsPanelProps) {
-  const { transcript, error, onDismissError, onClose } = props;
-  const [tab, setTab] = useState<Tab>("notes");
+  const { transcript, tab, onTabChange, error, onDismissError, onClose } = props;
+  const tabListRef = useRef<HTMLDivElement>(null);
+
+  function handleTabKeys(event: KeyboardEvent<HTMLDivElement>) {
+    const index = TABS.findIndex(({ id }) => id === tab);
+    const last = TABS.length - 1;
+    const next = { ArrowRight: index === last ? 0 : index + 1, ArrowLeft: index === 0 ? last : index - 1, Home: 0, End: last }[
+      event.key
+    ];
+    if (next === undefined) return;
+    event.preventDefault();
+    onTabChange(TABS[next].id);
+    tabListRef.current?.querySelector<HTMLButtonElement>(`#tools-tab-${TABS[next].id}`)?.focus();
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center border-b pl-2 pr-1">
-        <div aria-label="Tools" className="flex flex-1" role="tablist">
+        <div aria-label="Tools" className="flex flex-1" onKeyDown={handleTabKeys} ref={tabListRef} role="tablist">
           {TABS.map(({ id, label }) => (
             <button
               aria-controls={`tools-${id}`}
@@ -76,8 +91,9 @@ export function ToolsPanel(props: ToolsPanelProps) {
               )}
               id={`tools-tab-${id}`}
               key={id}
-              onClick={() => setTab(id)}
+              onClick={() => onTabChange(id)}
               role="tab"
+              tabIndex={tab === id ? 0 : -1}
               type="button"
             >
               {label}
