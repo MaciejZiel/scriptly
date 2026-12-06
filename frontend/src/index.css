@@ -120,6 +120,11 @@
   mark {
     @apply rounded-sm bg-caption px-0.5 text-caption-foreground;
   }
+
+  /* The match the search arrows are on; an outline, so it still reads without colour. */
+  mark[aria-current="true"] {
+    @apply outline outline-2 outline-offset-1 outline-foreground;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

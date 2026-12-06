@@ -1,9 +1,9 @@
-import { ReactNode, useMemo, useState } from "react";
-import { Copy, Download, ExternalLink, PanelRight, Search } from "lucide-react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Copy, Download, ExternalLink, PanelRight, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { countWords, formatCount, formatDate, formatLength, sourceName } from "@/lib/format";
-import { buildParagraphs, formatTimecode, segmentsMatching, youtubeTimeUrl } from "@/lib/transcript";
+import { buildParagraphs, formatTimecode, youtubeTimeUrl } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
 import type { TranscriptRecord, TranscriptSegment } from "@/types";
 
@@ -29,12 +29,9 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function highlight(text: string, query: string): ReactNode {
-  const needle = query.trim();
-  if (!needle) return text;
-  return text.split(new RegExp(`(${escapeRegExp(needle)})`, "ig")).map((part, index) =>
-    index % 2 === 1 ? <mark key={index}>{part}</mark> : part,
-  );
+/** Splits text around the query; odd indexes are the matches. */
+function splitMatches(text: string, needle: string) {
+  return needle ? text.split(new RegExp(`(${escapeRegExp(needle)})`, "ig")) : [text];
 }
 
 function joinText(segments: TranscriptSegment[]) {
@@ -51,18 +48,34 @@ type TranscriptReaderProps = {
 export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools }: TranscriptReaderProps) {
   const [view, setView] = useState<View>("paragraphs");
   const [query, setQuery] = useState("");
+  const [current, setCurrent] = useState(0);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const segments = transcript.transcript_json;
   const paragraphs = useMemo(() => buildParagraphs(segments), [segments]);
-  const hits = useMemo(() => segmentsMatching(segments, query), [segments, query]);
-  // Paragraph views match on the joined text, so a phrase split across two caption lines is found.
-  const shownParagraphs = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return needle ? paragraphs.filter((p) => joinText(p).toLowerCase().includes(needle)) : paragraphs;
-  }, [paragraphs, query]);
-  const searching = query.trim().length > 0;
-  const matchCount = view === "lines" ? hits.length : shownParagraphs.length;
-  const matchUnit = view === "lines" ? "line" : "paragraph";
+  // Paragraph views search the joined text, so a phrase split across two caption lines is found.
+  const blocks = useMemo(
+    () =>
+      view === "lines"
+        ? segments.map((segment) => ({ start: segment.start, text: segment.text }))
+        : paragraphs.map((paragraph) => ({ start: paragraph[0].start, text: joinText(paragraph) })),
+    [view, segments, paragraphs],
+  );
+  const needle = query.trim();
+  const searching = needle.length > 0;
+  const parts = useMemo(() => blocks.map((block) => splitMatches(block.text, needle)), [blocks, needle]);
+  const matchCount = parts.reduce((total, split) => total + (split.length - 1) / 2, 0);
+
+  useEffect(() => setCurrent(0), [needle, view]);
+
+  useEffect(() => {
+    if (!searching) return;
+    bodyRef.current?.querySelector(`[data-match="${current}"]`)?.scrollIntoView?.({ block: "center" });
+  }, [current, searching, parts]);
+
+  function step(by: number) {
+    if (matchCount > 0) setCurrent((index) => (index + by + matchCount) % matchCount);
+  }
   const isYouTube = transcript.source_type === "youtube" && Boolean(transcript.video_id);
 
   const facts = [
@@ -93,25 +106,31 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
     );
   }
 
-  let body: ReactNode;
-  if (view === "lines") {
-    body = hits.map((segment, index) => (
-      <div className="grid grid-cols-[3.5rem_1fr] gap-x-4 py-0.5 sm:grid-cols-[4.5rem_1fr]" key={`${segment.start}-${index}`}>
-        {timecode(segment.start)}
-        <p>{highlight(segment.text, query)}</p>
-      </div>
-    ));
-  } else {
-    body = shownParagraphs.map((paragraph) => (
+  let matchIndex = 0;
+  const body = blocks.map((block, blockIndex) => {
+    const text = parts[blockIndex].map((part, index) => {
+      if (index % 2 === 0) return part;
+      const id = matchIndex++;
+      return (
+        <mark aria-current={id === current ? "true" : undefined} data-match={id} key={index}>
+          {part}
+        </mark>
+      );
+    });
+    return (
       <div
-        className={cn("grid gap-x-4 pb-5", view === "paragraphs" && "sm:grid-cols-[4.5rem_1fr]")}
-        key={`${paragraph[0].start}-${paragraph.length}`}
+        className={cn(
+          "grid gap-x-4",
+          view === "lines" ? "grid-cols-[3.5rem_1fr] py-0.5 sm:grid-cols-[4.5rem_1fr]" : "pb-5",
+          view === "paragraphs" && "sm:grid-cols-[4.5rem_1fr]",
+        )}
+        key={`${block.start}-${blockIndex}`}
       >
-        {view === "paragraphs" ? timecode(paragraph[0].start) : null}
-        <p>{highlight(joinText(paragraph), query)}</p>
+        {view === "plain" ? null : timecode(block.start)}
+        <p>{text}</p>
       </div>
-    ));
-  }
+    );
+  });
 
   return (
     <article className="flex min-h-0 flex-1 flex-col">
@@ -157,25 +176,42 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
               ))}
             </div>
 
-            <label className="relative order-last w-full sm:order-none sm:w-auto sm:flex-1">
-              <span className="sr-only">Search in transcript</span>
-              <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
-              <input
-                className="h-9 w-full rounded border border-input bg-background pl-9 pr-24 text-sm placeholder:text-muted-foreground"
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") setQuery("");
-                }}
-                placeholder="Find in transcript"
-                type="search"
-                value={query}
-              />
-              {searching ? (
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-meta text-muted-foreground">
-                  {matchCount === 1 ? `1 ${matchUnit}` : `${matchCount} ${matchUnit}s`}
+            <div className="order-last flex w-full items-center gap-0.5 sm:order-none sm:w-auto sm:flex-1">
+              <label className="relative min-w-0 flex-1">
+                <span className="sr-only">Search in transcript</span>
+                <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
+                <input
+                  className="h-10 w-full rounded border border-input bg-background pl-9 pr-24 text-sm placeholder:text-muted-foreground sm:h-9"
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setQuery("");
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      step(event.shiftKey ? -1 : 1);
+                    }
+                  }}
+                  placeholder="Find in transcript"
+                  type="search"
+                  value={query}
+                />
+                <span
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-meta tabular-nums text-muted-foreground"
+                  role="status"
+                >
+                  {searching ? (matchCount === 0 ? "No matches" : `${current + 1} of ${matchCount}`) : ""}
                 </span>
+              </label>
+              {searching ? (
+                <>
+                  <Button aria-label="Previous match" disabled={matchCount === 0} onClick={() => step(-1)} size="icon" variant="ghost">
+                    <ChevronUp aria-hidden size={16} />
+                  </Button>
+                  <Button aria-label="Next match" disabled={matchCount === 0} onClick={() => step(1)} size="icon" variant="ghost">
+                    <ChevronDown aria-hidden size={16} />
+                  </Button>
+                </>
               ) : null}
-            </label>
+            </div>
 
             <div className="ml-auto flex gap-1 sm:ml-0">
               <Button aria-label="Copy transcript" onClick={onCopy} size="sm" variant="ghost">
@@ -196,10 +232,8 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
           </div>
         </div>
 
-        <div className="mx-auto max-w-reader px-4 pb-16 pt-6 text-read sm:px-8">
-          {searching && matchCount === 0 ? (
-            <p className="text-base text-muted-foreground">Nothing in this transcript contains “{query.trim()}”.</p>
-          ) : segments.length === 0 ? (
+        <div className="mx-auto max-w-reader px-4 pb-16 pt-6 text-read sm:px-8" ref={bodyRef}>
+          {segments.length === 0 ? (
             <p className="text-base text-muted-foreground">This transcript is empty.</p>
           ) : (
             body

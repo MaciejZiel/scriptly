@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildParagraphs, formatTimecode, parseLinks, segmentsMatching, youtubeTimeUrl } from "@/lib/transcript";
+import { buildParagraphs, formatTimecode, parseLinks, youtubeTimeUrl } from "@/lib/transcript";
 
 const seg = (start: number, text: string) => ({ start, duration: 2, text });
 
@@ -37,14 +37,5 @@ describe("buildParagraphs", () => {
     const paragraphs = buildParagraphs([seg(0, "a"), seg(2, "b"), seg(4, "c."), seg(6, "d")]);
 
     expect(paragraphs.map((p) => p.map((s) => s.text))).toEqual([["a", "b", "c."], ["d"]]);
-  });
-});
-
-describe("segmentsMatching", () => {
-  it("is case-insensitive and returns everything for an empty query", () => {
-    const segments = [seg(0, "Hello there"), seg(2, "general Kenobi")];
-
-    expect(segmentsMatching(segments, "  ")).toHaveLength(2);
-    expect(segmentsMatching(segments, "GENERAL").map((s) => s.start)).toEqual([2]);
   });
 });

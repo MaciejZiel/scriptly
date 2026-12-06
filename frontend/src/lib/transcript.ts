@@ -43,9 +43,3 @@ export function buildParagraphs(segments: TranscriptSegment[]) {
 
   return paragraphs;
 }
-
-export function segmentsMatching(segments: TranscriptSegment[], query: string) {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return segments;
-  return segments.filter((segment) => segment.text.toLowerCase().includes(needle));
-}
