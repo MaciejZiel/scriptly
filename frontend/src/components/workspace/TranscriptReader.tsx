@@ -54,7 +54,14 @@ export function TranscriptReader({ transcript, onCopy, onOpenTools }: Transcript
   const segments = transcript.transcript_json;
   const paragraphs = useMemo(() => buildParagraphs(segments), [segments]);
   const hits = useMemo(() => segmentsMatching(segments, query), [segments, query]);
+  // Paragraph views match on the joined text, so a phrase split across two caption lines is found.
+  const shownParagraphs = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return needle ? paragraphs.filter((p) => joinText(p).toLowerCase().includes(needle)) : paragraphs;
+  }, [paragraphs, query]);
   const searching = query.trim().length > 0;
+  const matchCount = view === "lines" ? hits.length : shownParagraphs.length;
+  const matchUnit = view === "lines" ? "line" : "paragraph";
   const isYouTube = transcript.source_type === "youtube" && Boolean(transcript.video_id);
 
   const facts = [
@@ -90,9 +97,7 @@ export function TranscriptReader({ transcript, onCopy, onOpenTools }: Transcript
       </div>
     ));
   } else {
-    const needle = query.trim().toLowerCase();
-    const shown = needle ? paragraphs.filter((p) => joinText(p).toLowerCase().includes(needle)) : paragraphs;
-    body = shown.map((paragraph) => (
+    body = shownParagraphs.map((paragraph) => (
       <div
         className={cn("grid gap-x-4 pb-5", view === "paragraphs" && "grid-cols-[3.5rem_1fr] sm:grid-cols-[4.5rem_1fr]")}
         key={`${paragraph[0].start}-${paragraph.length}`}
@@ -162,7 +167,7 @@ export function TranscriptReader({ transcript, onCopy, onOpenTools }: Transcript
               />
               {searching ? (
                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-meta text-muted-foreground">
-                  {hits.length === 1 ? "1 line" : `${hits.length} lines`}
+                  {matchCount === 1 ? `1 ${matchUnit}` : `${matchCount} ${matchUnit}s`}
                 </span>
               ) : null}
             </label>
@@ -183,8 +188,8 @@ export function TranscriptReader({ transcript, onCopy, onOpenTools }: Transcript
         </div>
 
         <div className="mx-auto max-w-reader px-4 pb-16 pt-6 text-read sm:px-8">
-          {searching && hits.length === 0 ? (
-            <p className="text-base text-muted-foreground">No line contains “{query.trim()}”.</p>
+          {searching && matchCount === 0 ? (
+            <p className="text-base text-muted-foreground">Nothing in this transcript contains “{query.trim()}”.</p>
           ) : segments.length === 0 ? (
             <p className="text-base text-muted-foreground">This transcript is empty.</p>
           ) : (

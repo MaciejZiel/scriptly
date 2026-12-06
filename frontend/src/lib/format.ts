@@ -28,9 +28,9 @@ export function formatCount(n: number) {
 /** Human length for the facts line: "48 min", "1 h 12 min", "40 s". */
 export function formatLength(seconds: number | null) {
   if (seconds == null) return null;
-  const total = Math.round(seconds);
-  if (total < 60) return `${total} s`;
-  const h = Math.floor(total / 3600);
-  const m = Math.round((total % 3600) / 60);
+  if (seconds < 59.5) return `${Math.round(seconds)} s`;
+  const minutes = Math.round(seconds / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
   return h > 0 ? `${h} h ${m} min` : `${m} min`;
 }
