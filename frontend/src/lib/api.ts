@@ -117,6 +117,10 @@ export async function patchSetting(
   return response.data.settings;
 }
 
+export function apiBaseUrl(): string {
+  return (api.defaults.baseURL ?? "").replace(/\/$/, "");
+}
+
 export function buildThumbnailUrl(id: number): string {
   const base = (api.defaults.baseURL ?? "").replace(/\/$/, "");
   return `${base}/history/${id}/thumbnail`;

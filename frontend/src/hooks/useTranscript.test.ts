@@ -31,7 +31,7 @@ function record(id: number, overrides: Partial<TranscriptRecord> = {}): Transcri
     video_published_at: null,
     created_at: "2026-12-01T12:00:00",
     updated_at: "2026-12-01T12:00:00",
-    thumbnail_base64: null,
+    has_thumbnail: false,
     ...overrides,
   };
 }

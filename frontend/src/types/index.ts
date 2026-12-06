@@ -22,7 +22,7 @@ export type TranscriptRecord = {
   video_published_at: string | null;
   created_at: string;
   updated_at: string;
-  thumbnail_base64: string | null;
+  has_thumbnail: boolean;
 };
 
 export type HistoryItem = {
@@ -35,8 +35,7 @@ export type HistoryItem = {
   language: string;
   label: string | null;
   created_at: string;
-  thumbnail_base64: string | null;
-  has_thumbnail?: boolean;
+  has_thumbnail: boolean;
 };
 
 export type TranscriptBatchSuccess = {

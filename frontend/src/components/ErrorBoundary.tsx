@@ -1,5 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from "react";
-import { AlertTriangle, RefreshCcw } from "lucide-react";
+import { RefreshCcw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -22,7 +22,6 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    // Left intentionally minimal — production would ship this to a log sink.
     console.error("Scriptly render error:", error, info);
   }
 
@@ -37,31 +36,24 @@ export class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     if (this.state.error) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background p-6 text-center">
-          <div className="flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive ring-1 ring-destructive/25">
-            <AlertTriangle size={22} />
-          </div>
-
-          <div className="max-w-md space-y-1.5">
-            <h1 className="text-lg font-semibold tracking-tight">Something broke inside the UI.</h1>
-            <p className="text-sm text-muted-foreground">
-              The error has been logged to the console. Reload the app to start fresh, or dismiss this screen to try the
-              previous action again.
-            </p>
-            {this.state.error.message ? (
-              <p className="mt-3 rounded border border-border/50 bg-muted/20 px-3 py-2 text-left font-mono text-[11px] leading-relaxed text-muted-foreground">
-                {this.state.error.message}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="flex gap-2">
-            <Button onClick={this.handleReset} size="sm" variant="outline">
-              Dismiss
-            </Button>
-            <Button onClick={this.handleReload} size="sm">
-              <RefreshCcw className="mr-1.5 size-3.5" />
+        <div className="mx-auto flex h-full max-w-lg flex-col justify-center px-6" role="alert">
+          <h1 className="text-xl font-semibold">Something in the page broke</h1>
+          <p className="mt-2 text-base text-muted-foreground">
+            Your transcripts are fine; they are stored by the backend. Reload to start the page again. The error is also
+            in the browser console.
+          </p>
+          {this.state.error.message ? (
+            <pre className="mt-4 overflow-x-auto whitespace-pre-wrap rounded bg-muted px-3 py-2 font-mono text-sm text-muted-foreground">
+              {this.state.error.message}
+            </pre>
+          ) : null}
+          <div className="mt-5 flex gap-2">
+            <Button onClick={this.handleReload}>
+              <RefreshCcw aria-hidden size={15} />
               Reload
+            </Button>
+            <Button onClick={this.handleReset} variant="ghost">
+              Try to continue
             </Button>
           </div>
         </div>
