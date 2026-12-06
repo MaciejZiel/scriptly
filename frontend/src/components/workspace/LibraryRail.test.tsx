@@ -18,7 +18,7 @@ const item = (id: number, title: string): HistoryItem => ({
   has_thumbnail: false,
 });
 
-function renderRail() {
+function renderRail(selectedId: number | null = 1) {
   const onSelect = vi.fn();
   const onDelete = vi.fn();
   render(
@@ -30,7 +30,7 @@ function renderRail() {
         onSearchChange={vi.fn()}
         onSelect={onSelect}
         search=""
-        selectedId={1}
+        selectedId={selectedId}
       />
     </MemoryRouter>,
   );
@@ -58,5 +58,21 @@ describe("LibraryRail keyboard", () => {
 
     expect(onDelete).toHaveBeenCalledWith(2);
     expect(screen.getByRole("button", { name: /Delete “First talk”/ })).toHaveProperty("tabIndex", -1);
+  });
+
+  it("keeps the Tab stop on the row last focused", () => {
+    renderRail();
+    const first = screen.getByRole("button", { name: /^First talk/ });
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+
+    expect(screen.getByRole("button", { name: /^Second talk/ })).toHaveProperty("tabIndex", 0);
+    expect(first).toHaveProperty("tabIndex", -1);
+  });
+
+  it("puts the Tab stop on the first row when the selected transcript is filtered out", () => {
+    renderRail(99);
+
+    expect(screen.getByRole("button", { name: /^First talk/ })).toHaveProperty("tabIndex", 0);
   });
 });

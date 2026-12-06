@@ -1,4 +1,4 @@
-import { KeyboardEvent, useEffect, useRef } from "react";
+import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Settings, Trash2, X } from "lucide-react";
 
@@ -34,6 +34,9 @@ export function LibraryRail({
   className,
 }: LibraryRailProps) {
   const listRef = useRef<HTMLUListElement>(null);
+  const [focusedId, setFocusedId] = useState<number | null>(null);
+  // One row is in the Tab order: the one last focused, else the open transcript, else the first.
+  const tabStopId = [focusedId, selectedId].find((id) => items.some((item) => item.id === id)) ?? items[0]?.id;
 
   useEffect(() => {
     if (selectedId == null) return;
@@ -136,7 +139,8 @@ export function LibraryRail({
                   className="min-w-0 flex-1 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-caption"
                   data-open
                   onClick={() => onSelect(item.id)}
-                  tabIndex={selected || (selectedId == null && item === items[0]) ? 0 : -1}
+                  onFocus={() => setFocusedId(item.id)}
+                  tabIndex={item.id === tabStopId ? 0 : -1}
                   type="button"
                 >
                   <span className="line-clamp-2 text-sm leading-snug" title={item.title}>
