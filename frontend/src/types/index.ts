@@ -69,7 +69,6 @@ export type TranscriptBatchItem = TranscriptBatchSuccess | TranscriptBatchError;
 
 export type SettingsMap = {
   gemini_api_key: string;
-  onboarding_shown: string;
 };
 
 export type ApiError = {

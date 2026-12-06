@@ -6,7 +6,6 @@ import type { ApiError, SettingsMap } from "@/types";
 
 const DEFAULT_SETTINGS: SettingsMap = {
   gemini_api_key: "",
-  onboarding_shown: "false",
 };
 
 export type SaveSettingOptions = { allowClear?: boolean };

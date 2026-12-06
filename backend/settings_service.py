@@ -7,7 +7,6 @@ from utils import is_masked_value, mask_setting_value
 
 DEFAULT_SETTINGS: dict[str, str] = {
     "gemini_api_key": "",
-    "onboarding_shown": "false",
 }
 
 SECRET_SETTING_KEYS = {"gemini_api_key"}
