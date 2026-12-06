@@ -110,3 +110,22 @@ def test_export_txt_with_and_without_timestamps(client: TestClient, make_transcr
     assert with_ts.text == "[00:00] First line.\n[00:02] Second line."
     assert without_ts.text == "First line.\nSecond line."
     assert 'filename="plain-title.txt"' in with_ts.headers["content-disposition"]
+
+
+def test_thumbnail_is_revalidated_not_cached_forever(client: TestClient, make_transcript) -> None:
+    # SQLite reuses the highest row id after a delete, so /history/{id}/thumbnail can point
+    # at a different video later. An "immutable" cache entry would keep the old picture.
+    record = make_transcript(thumbnail_blob=b"\xff\xd8jpeg")
+
+    first = client.get(f"/history/{record.id}/thumbnail")
+    again = client.get(f"/history/{record.id}/thumbnail", headers={"If-None-Match": first.headers["etag"]})
+
+    assert "immutable" not in first.headers["cache-control"]
+    assert again.status_code == 304
+
+
+def test_settings_reject_unknown_keys(client: TestClient) -> None:
+    response = client.patch("/settings", json={"key": "something_else", "value": "x"})
+
+    assert response.status_code == 422
+    assert "something_else" not in client.get("/settings").json()["settings"]

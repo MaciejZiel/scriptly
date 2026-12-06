@@ -125,7 +125,7 @@ class SettingsResponse(BaseModel):
 
 
 class SettingsPatchRequest(BaseModel):
-    key: str
+    key: Literal["gemini_api_key", "onboarding_shown"]
     value: str
     # When True, permit clearing a secret key by sending an empty `value`.
     # Default False so a misclick with an empty input can't wipe the saved key.

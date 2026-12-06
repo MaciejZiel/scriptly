@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Response
+import hashlib
+from typing import Annotated
+
+from fastapi import APIRouter, Header, Response
 from sqlalchemy import or_, select
 
 from database import DbSession
@@ -75,16 +78,19 @@ def get_history_item(transcript_id: int, db: DbSession) -> HistoryDetailResponse
 
 
 @router.get("/{transcript_id}/thumbnail")
-def get_thumbnail(transcript_id: int, db: DbSession) -> Response:
+def get_thumbnail(
+    transcript_id: int, db: DbSession, if_none_match: Annotated[str | None, Header()] = None
+) -> Response:
     record = db.get(TranscriptRecord, transcript_id)
     if record is None or not record.thumbnail_blob:
         return Response(status_code=404)
 
-    return Response(
-        content=record.thumbnail_blob,
-        media_type="image/jpeg",
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
-    )
+    # Row ids get reused after a delete, so the browser revalidates instead of caching forever.
+    etag = f'"{hashlib.sha1(record.thumbnail_blob).hexdigest()[:16]}"'
+    headers = {"Cache-Control": "no-cache", "ETag": etag}
+    if if_none_match == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=record.thumbnail_blob, media_type="image/jpeg", headers=headers)
 
 
 @router.patch("/{transcript_id}")
