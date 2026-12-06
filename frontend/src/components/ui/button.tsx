@@ -15,9 +15,10 @@ const buttonVariants = cva(
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
       },
       size: {
-        default: "h-9 px-3.5 text-sm",
-        sm: "h-8 px-3 text-sm",
-        icon: "h-9 w-9",
+        // Touch screens get 40px targets; from sm up the denser desktop sizes apply.
+        default: "h-10 px-3.5 text-sm sm:h-9",
+        sm: "h-10 px-3 text-sm sm:h-8",
+        icon: "h-10 w-10 sm:h-9 sm:w-9",
       },
     },
     defaultVariants: {

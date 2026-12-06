@@ -155,7 +155,7 @@ export function LibraryRail({
                 <button
                   aria-label={`Delete “${item.title}”`}
                   tabIndex={-1}
-                  className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded text-rail-muted opacity-0 hover:bg-rail-line hover:text-rail-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                  className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded text-rail-muted opacity-0 sm:h-8 sm:w-8 hover:bg-rail-line hover:text-rail-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                   onClick={() => onDelete(item.id)}
                   type="button"
                 >

@@ -89,12 +89,12 @@ export function Composer({ links, onLinksChange: setLinks, onSubmit }: ComposerP
           {files.map((file) => {
             const Icon = /\.mp4$/i.test(file.name) ? Film : FileAudio2;
             return (
-              <li className="flex h-8 max-w-full items-center gap-1.5 rounded bg-muted pl-2.5 text-sm" key={fileKey(file)}>
+              <li className="flex h-10 max-w-full items-center gap-1.5 rounded bg-muted pl-2.5 text-sm sm:h-8" key={fileKey(file)}>
                 <Icon aria-hidden className="text-muted-foreground" size={14} />
                 <span className="truncate">{file.name}</span>
                 <button
                   aria-label={`Remove ${file.name}`}
-                  className="flex h-8 w-8 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                  className="flex h-10 w-10 items-center justify-center rounded text-muted-foreground hover:text-foreground sm:h-8 sm:w-8"
                   onClick={() => setFiles((current) => current.filter((f) => fileKey(f) !== fileKey(file)))}
                   type="button"
                 >
