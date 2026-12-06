@@ -1,0 +1,8 @@
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[lint.isort]
+known-first-party = ["bootstrap", "config", "database", "error_handlers", "exceptions", "main", "models", "routers", "schemas", "services", "settings_service", "utils"]

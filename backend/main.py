@@ -9,19 +9,18 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from bootstrap import ensure_media_storage_dir, migrate_sqlite_schema
 import routers.export as export_router
 import routers.history as history_router
 import routers.settings as settings_router
 import routers.summarize as summarize_router
 import routers.transcript as transcript_router
 import routers.translate as translate_router
+from bootstrap import ensure_media_storage_dir, migrate_sqlite_schema
 from config import get_settings
 from database import Base, SessionLocal, engine
 from error_handlers import register_exception_handlers
 from schemas import HealthResponse
 from settings_service import seed_default_settings
-
 
 load_dotenv()
 

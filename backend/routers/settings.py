@@ -7,7 +7,6 @@ from database import get_db
 from schemas import SettingsPatchRequest, SettingsResponse
 from settings_service import get_all_settings_masked, update_setting
 
-
 router = APIRouter(tags=["settings"])
 
 

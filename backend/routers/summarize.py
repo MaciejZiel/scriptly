@@ -10,7 +10,6 @@ from schemas import SummarizeRequest, SummaryResponse
 from services.summarizer import summarize_text
 from settings_service import get_setting
 
-
 router = APIRouter(tags=["summarize"])
 
 

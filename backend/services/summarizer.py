@@ -6,7 +6,6 @@ import logging
 from config import get_settings
 from exceptions import NetworkError, NoApiKeyError, RateLimitError, UnsupportedLanguageError
 
-
 logger = logging.getLogger(__name__)
 
 

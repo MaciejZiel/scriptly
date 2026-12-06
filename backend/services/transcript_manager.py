@@ -14,7 +14,6 @@ from services.transcript import fetch_transcript
 from services.youtube import fetch_video_metadata
 from utils import encode_thumbnail, extract_video_id, json_dump_segments, json_load_segments, segments_to_text
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -51,7 +50,7 @@ async def fetch_remote_transcript_payload(url: str) -> dict[str, object]:
 
 
 def _apply_payload_to_record(record: TranscriptRecord, payload: dict[str, object]) -> bool:
-    """Overwrite mutable fields in `record` with values from `payload`. Returns True if the transcript itself changed."""
+    """Copy `payload` onto an existing record. Returns True if the transcript text changed."""
     transcript_text = str(payload["transcript_text"])
     transcript_changed = record.transcript_text != transcript_text
 

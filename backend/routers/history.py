@@ -10,7 +10,6 @@ from models import TranscriptRecord
 from schemas import DeleteResponse, HistoryDetailResponse, HistoryListItem, HistoryUpdateRequest
 from utils import encode_thumbnail, json_load_segments
 
-
 router = APIRouter(prefix="/history", tags=["history"])
 
 

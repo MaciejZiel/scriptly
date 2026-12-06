@@ -12,7 +12,6 @@ from services.exporter_docx import build_docx_export
 from services.exporter_pdf import build_pdf_export
 from utils import bytes_io, json_load_segments, segments_to_text
 
-
 router = APIRouter(prefix="/export", tags=["export"])
 
 

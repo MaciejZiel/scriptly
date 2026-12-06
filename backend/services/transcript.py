@@ -8,7 +8,6 @@ from typing import Any
 
 from exceptions import NetworkError, NoTranscriptError, PrivateVideoError, ScriptlyError
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -239,8 +238,8 @@ def _fetch_transcript_sync(video_id: str, url: str) -> tuple[list[dict[str, floa
             raise
         if isinstance(primary_error, NoTranscriptError) and isinstance(fallback_exc, NetworkError):
             # Primary already said "no transcript", yt-dlp's network hiccup is noise.
-            raise primary_error
-        raise fallback_exc
+            raise primary_error from fallback_exc
+        raise
 
 
 async def fetch_transcript(video_id: str, url: str) -> tuple[list[dict[str, float | str]], str]:

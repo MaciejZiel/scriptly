@@ -7,7 +7,6 @@ from fastapi.responses import JSONResponse
 
 from exceptions import ScriptlyError
 
-
 logger = logging.getLogger(__name__)
 
 

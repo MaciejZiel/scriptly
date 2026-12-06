@@ -54,6 +54,4 @@ def migrate_sqlite_schema() -> None:
             if column_name not in existing_columns:
                 connection.execute(text(statement))
 
-        final_columns = {row["name"] for row in connection.execute(text("PRAGMA table_info(transcripts)")).mappings().all()}
-        if "updated_at" in final_columns:
-            connection.execute(text("UPDATE transcripts SET updated_at = created_at WHERE updated_at IS NULL"))
+        connection.execute(text("UPDATE transcripts SET updated_at = created_at WHERE updated_at IS NULL"))

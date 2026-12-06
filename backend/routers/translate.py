@@ -9,7 +9,6 @@ from models import TranscriptRecord
 from schemas import TranslateRequest, TranslateResponse
 from services.translator import translate_text
 
-
 router = APIRouter(tags=["translate"])
 
 

@@ -16,7 +16,6 @@ from services.transcript_manager import (
     upsert_transcript_record,
 )
 
-
 logger = logging.getLogger(__name__)
 
 

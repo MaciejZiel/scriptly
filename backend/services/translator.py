@@ -4,10 +4,9 @@ import asyncio
 import logging
 import re
 import time
-from typing import Iterable
+from collections.abc import Iterable
 
 from exceptions import NetworkError, UnsupportedLanguageError
-
 
 logger = logging.getLogger(__name__)
 

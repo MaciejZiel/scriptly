@@ -11,7 +11,6 @@ from urllib.parse import parse_qs, urlparse
 from exceptions import InvalidURLError
 from schemas import TranscriptSegment
 
-
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
 MASK_RE = re.compile(r"^(.{4})\*+$")
 

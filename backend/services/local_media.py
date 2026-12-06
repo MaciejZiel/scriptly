@@ -17,7 +17,6 @@ from config import get_settings
 from exceptions import NetworkError, TranscriptionError, UnsupportedMediaError
 from schemas import TranscriptSegment
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -219,9 +218,7 @@ async def ingest_uploaded_media(source_file: UploadFile) -> dict[str, object]:
                 details=original_filename,
             )
 
-        transcript_text = "\n".join(
-            str(segment["text"]) for segment in segments_raw if isinstance(segment.get("text"), str) and segment.get("text")
-        ).strip()
+        transcript_text = "\n".join(str(segment["text"]) for segment in segments_raw if segment.get("text")).strip()
 
         if not transcript_text:
             raise TranscriptionError(
