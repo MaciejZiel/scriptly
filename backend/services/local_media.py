@@ -6,6 +6,7 @@ import logging
 import shutil
 import subprocess
 import tempfile
+import threading
 from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
@@ -35,8 +36,17 @@ def _safe_stem(filename: str) -> str:
     return safe.strip() or "upload"
 
 
-@lru_cache(maxsize=1)
+_WHISPER_LOCK = threading.Lock()
+
+
 def _get_whisper_model():
+    # lru_cache alone lets two parallel uploads both load the model (and download it twice).
+    with _WHISPER_LOCK:
+        return _load_whisper_model()
+
+
+@lru_cache(maxsize=1)
+def _load_whisper_model():
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:

@@ -66,3 +66,32 @@ def test_upload_rejects_other_file_types(client: TestClient) -> None:
     assert item["status"] == "error"
     assert item["error_type"] == "UnsupportedMediaError"
     assert item["url"] == "notes.txt"
+
+
+def test_parallel_uploads_load_the_whisper_model_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import threading
+    import time
+    import types
+
+    from services import local_media
+
+    loads: list[int] = []
+
+    class SlowModel:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            loads.append(1)
+            time.sleep(0.05)  # long enough for a second thread to arrive while this one loads
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=SlowModel))
+    local_media._load_whisper_model.cache_clear()
+    try:
+        threads = [threading.Thread(target=local_media._get_whisper_model) for _ in range(3)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=5)
+    finally:
+        local_media._load_whisper_model.cache_clear()
+
+    assert len(loads) == 1
