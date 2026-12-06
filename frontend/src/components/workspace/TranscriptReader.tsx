@@ -115,7 +115,7 @@ export function TranscriptReader({ transcript, onCopy, onOpenTools }: Transcript
             {isYouTube ? (
               <a
                 className="inline-flex items-center gap-1 rounded-sm underline-offset-2 hover:text-foreground hover:underline"
-                href={transcript.url}
+                href={youtubeTimeUrl(transcript.video_id, 0)}
                 rel="noreferrer"
                 target="_blank"
               >
