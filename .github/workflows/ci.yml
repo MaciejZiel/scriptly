@@ -29,9 +29,6 @@ jobs:
       - name: Ruff lint
         run: ruff check .
       - name: Pytest
-        env:
-          DATABASE_URL: "sqlite:///./ci.db"
-          APP_DATA_DIR: ${{ runner.temp }}/scriptly-ci
         run: pytest -q
 
   frontend:

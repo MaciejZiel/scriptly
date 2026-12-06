@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+
+def test_health(client: TestClient) -> None:
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_history_lists_newest_first_without_inline_thumbnails(client: TestClient, make_transcript) -> None:
+    from datetime import datetime
+
+    make_transcript(title="Older", created_at=datetime(2026, 1, 1))
+    make_transcript(title="Newer", created_at=datetime(2026, 6, 1), thumbnail_blob=b"\xff\xd8jpeg")
+
+    items = client.get("/history").json()
+
+    assert [item["title"] for item in items] == ["Newer", "Older"]
+    assert items[0]["has_thumbnail"] is True
+    assert items[0]["thumbnail_base64"] is None
+    assert items[1]["has_thumbnail"] is False
+
+
+def test_history_search_matches_title_channel_and_label(client: TestClient, make_transcript) -> None:
+    make_transcript(title="Sourdough basics")
+    make_transcript(title="Other", channel="Bread channel")
+    make_transcript(title="Unrelated", label="bread")
+    make_transcript(title="Nothing here")
+
+    titles = {item["title"] for item in client.get("/history", params={"search": "bread"}).json()}
+
+    assert titles == {"Other", "Unrelated"}
+
+
+def test_history_detail_and_missing_item(client: TestClient, make_transcript) -> None:
+    record = make_transcript()
+
+    detail = client.get(f"/history/{record.id}")
+    missing = client.get("/history/9999")
+
+    assert detail.status_code == 200
+    assert detail.json()["transcript_json"][0]["text"] == "First line."
+    assert missing.status_code == 404
+    assert missing.json()["error_type"] == "NotFoundError"
+
+
+def test_history_patch_trims_label_and_keeps_notes(client: TestClient, make_transcript) -> None:
+    record = make_transcript()
+
+    response = client.patch(f"/history/{record.id}", json={"label": "  work  ", "notes": "check 03:10"})
+
+    assert response.status_code == 200
+    assert response.json()["label"] == "work"
+    assert response.json()["notes"] == "check 03:10"
+
+
+def test_history_delete_is_idempotent(client: TestClient, make_transcript) -> None:
+    record = make_transcript()
+
+    assert client.delete(f"/history/{record.id}").json() == {"deleted": True}
+    assert client.delete(f"/history/{record.id}").json() == {"deleted": True}
+    assert client.get("/history").json() == []
+
+
+def test_thumbnail_endpoint(client: TestClient, make_transcript) -> None:
+    with_thumb = make_transcript(thumbnail_blob=b"\xff\xd8jpeg")
+    without_thumb = make_transcript()
+
+    assert client.get(f"/history/{with_thumb.id}/thumbnail").content == b"\xff\xd8jpeg"
+    assert client.get(f"/history/{without_thumb.id}/thumbnail").status_code == 404
+
+
+def test_settings_mask_the_gemini_key(client: TestClient) -> None:
+    client.patch("/settings", json={"key": "gemini_api_key", "value": "AIzaSecretValue123"})
+
+    settings = client.get("/settings").json()["settings"]
+
+    assert settings["gemini_api_key"] == "AIza****"
+
+
+def test_settings_ignore_empty_key_unless_clear_is_explicit(client: TestClient) -> None:
+    client.patch("/settings", json={"key": "gemini_api_key", "value": "AIzaSecretValue123"})
+
+    client.patch("/settings", json={"key": "gemini_api_key", "value": ""})
+    assert client.get("/settings").json()["settings"]["gemini_api_key"] == "AIza****"
+
+    client.patch("/settings", json={"key": "gemini_api_key", "value": "", "allow_clear": True})
+    assert client.get("/settings").json()["settings"]["gemini_api_key"] == ""
+
+
+def test_translate_rejects_wrong_source_language(client: TestClient, make_transcript) -> None:
+    record = make_transcript(language="de")
+
+    response = client.post("/translate", json={"id": record.id, "direction": "en_to_pl"})
+
+    assert response.status_code == 400
+    assert response.json()["error_type"] == "UnsupportedLanguageError"
+
+
+def test_export_txt_with_and_without_timestamps(client: TestClient, make_transcript) -> None:
+    record = make_transcript(title="Plain title")
+
+    with_ts = client.post("/export/txt", json={"id": record.id, "include_timestamps": True})
+    without_ts = client.post("/export/txt", json={"id": record.id, "include_timestamps": False})
+
+    assert with_ts.status_code == 200
+    assert with_ts.text == "[00:00] First line.\n[00:02] Second line."
+    assert without_ts.text == "First line.\nSecond line."
+    assert 'filename="plain-title.txt"' in with_ts.headers["content-disposition"]
