@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cn, formatDuration, normalizeApiError, readingTime } from "@/lib/utils";
+import { BACKEND_UNREACHABLE, cn, formatDuration, normalizeApiError, readingTime } from "@/lib/utils";
 
 describe("formatDuration", () => {
   it("returns Unknown for null", () => {
@@ -58,6 +58,19 @@ describe("normalizeApiError", () => {
     };
 
     expect(normalizeApiError(error)).toEqual(error);
+  });
+
+  it("says the backend is unreachable when the request got no response", () => {
+    const error = Object.assign(new Error("Network Error"), { isAxiosError: true, code: "ERR_NETWORK", request: {} });
+
+    expect(normalizeApiError(error).error_type).toBe(BACKEND_UNREACHABLE);
+  });
+
+  it("reports a timeout instead of a raw axios message", () => {
+    const error = Object.assign(new Error("timeout of 30000ms exceeded"), { isAxiosError: true, code: "ECONNABORTED" });
+
+    expect(normalizeApiError(error)).toMatchObject({ error_type: "TimeoutError" });
+    expect(normalizeApiError(error).message).not.toContain("30000ms");
   });
 
   it("falls back to unknown error shape", () => {

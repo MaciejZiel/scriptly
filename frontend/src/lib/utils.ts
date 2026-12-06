@@ -38,9 +38,19 @@ export function apiErrorMessage(error: unknown) {
   return "Something went wrong.";
 }
 
+export const BACKEND_UNREACHABLE = "BackendUnreachable";
+
 export function normalizeApiError(error: unknown): ApiError {
   const axiosError = error as AxiosError<ApiError>;
   const responseData = axiosError?.response?.data;
+
+  if (axiosError?.isAxiosError && !axiosError.response) {
+    if (axiosError.code === "ECONNABORTED" || axiosError.code === "ETIMEDOUT") {
+      return { error_type: "TimeoutError", message: "The request took too long and was stopped.", details: "" };
+    }
+    return { error_type: BACKEND_UNREACHABLE, message: "Can't reach the Scriptly backend.", details: "" };
+  }
+
   if (responseData && typeof responseData.error_type === "string" && typeof responseData.message === "string") {
     return {
       error_type: responseData.error_type,
