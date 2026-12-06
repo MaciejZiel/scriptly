@@ -64,6 +64,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         ? createPortal(
             <div
               aria-live="polite"
+              data-stays-live=""
               className="pointer-events-none fixed inset-x-4 bottom-4 z-[200] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-4 sm:items-end"
             >
               {toasts.map((toast) => (

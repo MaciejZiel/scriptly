@@ -1,6 +1,7 @@
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useRef } from "react";
 import { createPortal } from "react-dom";
 
+import { useModalLayer } from "@/lib/useModalLayer";
 import { cn } from "@/lib/utils";
 
 type SheetProps = {
@@ -12,27 +13,10 @@ type SheetProps = {
   children: ReactNode;
 };
 
-/** Small-screen drawer: Escape or a tap outside closes it, focus goes back where it was. */
+/** Small-screen drawer: modal (focus stays inside), Escape or a tap outside closes it. */
 export function Sheet({ open, onClose, label, side, className, children }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
-
-  // Parents pass inline callbacks; keep the latest one without re-running the focus effect.
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement as HTMLElement | null;
-    panelRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCloseRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      previous?.focus();
-    };
-  }, [open]);
+  useModalLayer(panelRef, open, onClose);
 
   if (!open) return null;
 

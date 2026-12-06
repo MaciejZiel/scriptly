@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { useModalLayer } from "@/lib/useModalLayer";
 
 type DeleteDialogProps = {
   title: string | null;
@@ -10,26 +11,9 @@ type DeleteDialogProps = {
 };
 
 export function DeleteDialog({ title, onCancel, onConfirm }: DeleteDialogProps) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const open = title !== null;
-
-  // Parents pass inline callbacks; keep the latest one without re-running the focus effect.
-  const onCancelRef = useRef(onCancel);
-  onCancelRef.current = onCancel;
-
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement as HTMLElement | null;
-    cancelRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCancelRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      previous?.focus();
-    };
-  }, [open]);
+  useModalLayer(dialogRef, open, onCancel);
 
   if (!open) return null;
 
@@ -41,6 +25,7 @@ export function DeleteDialog({ title, onCancel, onConfirm }: DeleteDialogProps) 
         aria-labelledby="delete-dialog-title"
         aria-modal="true"
         className="relative w-full max-w-md rounded-lg bg-popover p-5 text-popover-foreground shadow-xl"
+        ref={dialogRef}
         role="alertdialog"
       >
         <h2 className="text-lg font-semibold" id="delete-dialog-title">
@@ -50,7 +35,7 @@ export function DeleteDialog({ title, onCancel, onConfirm }: DeleteDialogProps) 
           “{title}” and its notes and summary will be removed from this computer. This can't be undone.
         </p>
         <div className="mt-5 flex justify-end gap-2">
-          <Button onClick={onCancel} ref={cancelRef} variant="outline">
+          <Button onClick={onCancel} variant="outline">
             Keep it
           </Button>
           <Button onClick={onConfirm} variant="destructive">
