@@ -12,6 +12,7 @@ export type QueueItem = {
   kind: "url" | "file";
   status: "fetching" | "done" | "error";
   startedAt: number;
+  finishedAt?: number;
   error?: ApiError;
   result?: TranscriptBatchSuccess;
   retry: RetryPayload;
@@ -43,12 +44,17 @@ function newItem(label: string, retry: RetryPayload): QueueItem {
 
 function settle(item: QueueItem, response: TranscriptBatchItem | undefined): QueueItem {
   if (!response) return { ...item, status: "error", error: MISSING_RESPONSE };
-  if (response.status === "success") return { ...item, status: "done", result: response };
+  if (response.status === "success") return { ...item, status: "done", result: response, finishedAt: Date.now() };
   return {
     ...item,
     status: "error",
     error: { error_type: response.error_type, message: response.message, details: response.details },
   };
+}
+
+/** The transcripts that came back from a settled batch. */
+export function finishedTranscripts(items: QueueItem[]): TranscriptBatchSuccess[] {
+  return items.flatMap((item) => (item.result ? [item.result] : []));
 }
 
 export function useQueue() {
@@ -73,7 +79,7 @@ export function useQueue() {
 
       const byId = new Map(settled.map((item) => [item.id, item]));
       setItems((current) => current.map((item) => byId.get(item.id) ?? item));
-      return settled.flatMap((item) => (item.result ? [item.result] : []));
+      return settled;
     },
     [],
   );
@@ -81,7 +87,7 @@ export function useQueue() {
   const enqueue = useCallback(
     (urls: string[]) => {
       const unique = uniqueUrls(urls);
-      if (unique.length === 0) return Promise.resolve([] as TranscriptBatchSuccess[]);
+      if (unique.length === 0) return Promise.resolve([] as QueueItem[]);
       const fresh = unique.map((url) => newItem(url, { kind: "url", url }));
       // The backend dedupes and may answer in any order, so match on the URL it echoes back.
       return run(
@@ -95,7 +101,7 @@ export function useQueue() {
 
   const enqueueFiles = useCallback(
     (files: File[]) => {
-      if (files.length === 0) return Promise.resolve([] as TranscriptBatchSuccess[]);
+      if (files.length === 0) return Promise.resolve([] as QueueItem[]);
       const fresh = files.map((file) => newItem(file.name, { kind: "file", file }));
       // Uploads are never deduped (two files can share a name), so the response keeps the order.
       return run(
@@ -118,19 +124,25 @@ export function useQueue() {
   const retryItem = useCallback(
     (id: string) => {
       const target = items.find((item) => item.id === id);
-      if (!target) return Promise.resolve([] as TranscriptBatchSuccess[]);
+      if (!target) return Promise.resolve([] as QueueItem[]);
       removeItem(id);
       return target.retry.kind === "url" ? enqueue([target.retry.url]) : enqueueFiles([target.retry.file]);
     },
     [enqueue, enqueueFiles, items, removeItem],
   );
 
-  const hasDone = items.some((item) => item.status === "done");
+  // Each finished item gets its own 12 s, counted from when it finished, so new activity in the
+  // queue does not keep old rows around.
   useEffect(() => {
-    if (!hasDone) return;
-    const timer = window.setTimeout(clearDone, AUTO_CLEAR_DONE_MS);
+    const finished = items.flatMap((item) => (item.status === "done" && item.finishedAt ? [item.finishedAt] : []));
+    if (finished.length === 0) return;
+    const delay = Math.max(0, Math.min(...finished) + AUTO_CLEAR_DONE_MS - Date.now());
+    const timer = window.setTimeout(() => {
+      const cutoff = Date.now() - AUTO_CLEAR_DONE_MS;
+      setItems((current) => current.filter((item) => !(item.status === "done" && (item.finishedAt ?? 0) <= cutoff)));
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [clearDone, hasDone, items]);
+  }, [items]);
 
   return {
     items,

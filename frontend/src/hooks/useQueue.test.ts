@@ -9,7 +9,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import { fetchTranscriptBatch } from "@/lib/api";
-import { useQueue } from "@/hooks/useQueue";
+import { finishedTranscripts, type QueueItem, useQueue } from "@/hooks/useQueue";
 
 const mockedFetch = vi.mocked(fetchTranscriptBatch);
 
@@ -69,12 +69,12 @@ describe("useQueue.enqueue", () => {
     ]);
     const { result } = renderHook(() => useQueue());
 
-    let results: TranscriptBatchSuccess[] = [];
+    let results: QueueItem[] = [];
     await act(async () => {
       results = await result.current.enqueue([A, B]);
     });
 
-    expect(results.map((item) => item.id)).toEqual([7]);
+    expect(finishedTranscripts(results).map((item) => item.id)).toEqual([7]);
     const byLabel = Object.fromEntries(result.current.items.map((item) => [item.label, item.status]));
     expect(byLabel).toEqual({ [A]: "done", [B]: "error" });
   });
@@ -89,5 +89,32 @@ describe("useQueue.enqueue", () => {
 
     const itemB = result.current.items.find((item) => item.label === B);
     expect(itemB?.status).toBe("error");
+  });
+});
+
+describe("useQueue auto-clear", () => {
+  it("clears finished items 12 s after they finish, even if other items arrive meanwhile", async () => {
+    vi.useFakeTimers();
+    try {
+      mockedFetch.mockReset();
+      mockedFetch.mockResolvedValueOnce([success(A, 1)]);
+      mockedFetch.mockReturnValueOnce(new Promise(() => {}));
+      const { result } = renderHook(() => useQueue());
+
+      await act(async () => {
+        await result.current.enqueue([A]);
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(8_000);
+        void result.current.enqueue([B]);
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(5_000);
+      });
+
+      expect(result.current.items.map((item) => item.label)).toEqual([B]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

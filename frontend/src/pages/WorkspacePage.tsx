@@ -14,7 +14,7 @@ import { QueueList } from "@/components/workspace/QueueList";
 import { ToolsPanel, type ToolsPanelProps } from "@/components/workspace/ToolsPanel";
 import { TranscriptReader } from "@/components/workspace/TranscriptReader";
 import { useHistory } from "@/hooks/useHistory";
-import { useQueue } from "@/hooks/useQueue";
+import { finishedTranscripts, useQueue } from "@/hooks/useQueue";
 import { useSettings } from "@/hooks/useSettings";
 import { useTranscript } from "@/hooks/useTranscript";
 import { apiBaseUrl, type ExportKind } from "@/lib/api";
@@ -66,21 +66,21 @@ export function WorkspacePage() {
 
   async function handleSubmit(urls: string[], files: File[]): Promise<ComposerResult> {
     const [fromUrls, fromFiles] = await Promise.all([queue.enqueue(urls), queue.enqueueFiles(files)]);
-    const done = [...fromUrls, ...fromFiles];
+    const done = finishedTranscripts([...fromUrls, ...fromFiles]);
     if (done.length > 0) {
       await loadHistory(search);
       await selectHistoryItem(done[0].id);
     }
-    const fetched = new Set(fromUrls.map((item) => item.url));
-    const transcribed = new Set(fromFiles.map((item) => item.original_filename));
+    // Matched by queue item, not by name: two different files can be called lecture.mp3.
+    const failed = [...fromUrls, ...fromFiles].filter((item) => item.status !== "done");
     return {
-      failedUrls: urls.filter((url) => !fetched.has(url)),
-      failedFiles: files.filter((file) => !transcribed.has(file.name)),
+      failedUrls: failed.flatMap((item) => (item.retry.kind === "url" ? [item.retry.url] : [])),
+      failedFiles: failed.flatMap((item) => (item.retry.kind === "file" ? [item.retry.file] : [])),
     };
   }
 
   async function handleRetry(queueId: string) {
-    const done = await queue.retryItem(queueId);
+    const done = finishedTranscripts(await queue.retryItem(queueId));
     if (done.length > 0) {
       await loadHistory(search);
       await selectHistoryItem(done[0].id);
@@ -154,10 +154,13 @@ export function WorkspacePage() {
     summary: transcript.summary,
     summarizing: transcript.summarizing,
     hasGeminiKey: settings.settings.gemini_api_key !== "",
-    onSummarize: () =>
+    onSummarize: () => {
+      const id = selectedItem?.id;
       void transcript.summarize().then((summary) => {
-        if (summary && selectedItem) history.setSelectedItem({ ...selectedItem, summary });
-      }),
+        // Functional update: notes saved while the summary was running must survive.
+        if (summary) history.setSelectedItem((current) => (current && current.id === id ? { ...current, summary } : current));
+      });
+    },
     includeTimestamps: transcript.includeTimestamps,
     onIncludeTimestampsChange: transcript.setIncludeTimestamps,
     exporting,
