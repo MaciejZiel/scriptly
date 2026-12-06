@@ -7,7 +7,7 @@ frontend on `localhost:5173`.
 
 ## Prerequisites
 
-- Python 3.10+
+- Python 3.11+ (`datetime.UTC` and the current FastAPI/yt-dlp releases need it)
 - Node.js 18+
 - Windows PowerShell / `cmd` (the bundled `start.bat` / `stop.bat`) **or** any
   POSIX shell
