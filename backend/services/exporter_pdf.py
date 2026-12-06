@@ -1,10 +1,52 @@
 from __future__ import annotations
 
 from datetime import datetime
+from functools import cache
 from io import BytesIO
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+from PIL import Image as PILImage
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import HRFlowable, Image, Paragraph, SimpleDocTemplate, Spacer
 
 from exceptions import ExportError
 from utils import format_duration
+
+FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+BODY_FONT = "DejaVuSans"
+BOLD_FONT = "DejaVuSans-Bold"
+
+
+@cache
+def _register_fonts() -> None:
+    # The PDF base-14 fonts only cover Latin-1, so Polish letters rendered as empty boxes.
+    pdfmetrics.registerFont(TTFont(BODY_FONT, str(FONT_DIR / "DejaVuSans.ttf")))
+    pdfmetrics.registerFont(TTFont(BOLD_FONT, str(FONT_DIR / "DejaVuSans-Bold.ttf")))
+
+
+def _styles() -> dict[str, ParagraphStyle]:
+    ink = colors.HexColor("#1F1D1A")
+    muted = colors.HexColor("#6B655C")
+    return {
+        "title": ParagraphStyle("Title", fontName=BOLD_FONT, fontSize=17, leading=22, textColor=ink, spaceAfter=6),
+        "meta": ParagraphStyle("Meta", fontName=BODY_FONT, fontSize=9.5, leading=14, textColor=muted),
+        "body": ParagraphStyle("Body", fontName=BODY_FONT, fontSize=10.5, leading=16, textColor=ink, spaceAfter=6),
+    }
+
+
+def _thumbnail(thumbnail_blob: bytes) -> Image | None:
+    try:
+        image = PILImage.open(BytesIO(thumbnail_blob))
+        image.thumbnail((320, 180))
+    except OSError:
+        return None
+    return Image(ImageReader(image), width=image.width, height=image.height, hAlign="LEFT")
 
 
 def build_pdf_export(
@@ -17,104 +59,39 @@ def build_pdf_export(
     body_text: str,
     thumbnail_blob: bytes | None,
 ) -> bytes:
-    try:
-        from PIL import Image as PILImage
-        from reportlab.lib import colors
-        from reportlab.lib.pagesizes import A4
-        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-        from reportlab.lib.utils import ImageReader
-        from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-    except ImportError as exc:
-        raise ExportError("PDF export dependencies are not installed.", details=str(exc)) from exc
-
     buffer = BytesIO()
 
     try:
+        _register_fonts()
+        styles = _styles()
         doc = SimpleDocTemplate(
             buffer,
             pagesize=A4,
-            rightMargin=40,
-            leftMargin=40,
-            topMargin=30,
-            bottomMargin=30,
-        )
-        styles = getSampleStyleSheet()
-        title_style = styles["Heading1"]
-        title_style.fontName = "Helvetica-Bold"
-        title_style.textColor = colors.HexColor("#101418")
-
-        meta_style = ParagraphStyle(
-            "Meta",
-            parent=styles["BodyText"],
-            fontName="Helvetica",
-            textColor=colors.HexColor("#4A5565"),
-            leading=16,
-        )
-        body_style = ParagraphStyle(
-            "TranscriptBody",
-            parent=styles["BodyText"],
-            fontName="Helvetica",
-            leading=16,
-            spaceAfter=8,
+            leftMargin=56,
+            rightMargin=56,
+            topMargin=48,
+            bottomMargin=48,
+            title=title,
         )
 
-        story = []
-        header = Table(
-            [["Scriptly", datetime.now().strftime("%Y-%m-%d %H:%M")]],
-            colWidths=[280, 180],
-        )
-        header.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#111827")),
-                    ("TEXTCOLOR", (0, 0), (-1, -1), colors.white),
-                    ("FONTNAME", (0, 0), (-1, -1), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 11),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 16),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 16),
-                    ("TOPPADDING", (0, 0), (-1, -1), 12),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
-                    ("ALIGN", (1, 0), (1, 0), "RIGHT"),
-                ]
-            )
-        )
-        story.append(header)
-        story.append(Spacer(1, 18))
+        story: list = []
+        if thumbnail_blob and (thumbnail := _thumbnail(thumbnail_blob)) is not None:
+            story += [thumbnail, Spacer(1, 14)]
 
-        if thumbnail_blob:
-            image = PILImage.open(BytesIO(thumbnail_blob))
-            image.thumbnail((400, 220))
-            image_reader = ImageReader(image)
-            story.append(Image(image_reader, width=image.width, height=image.height))
-            story.append(Spacer(1, 18))
-
-        story.append(Paragraph(title, title_style))
-        story.append(
-            Paragraph(
-                f"{channel}<br/>Duration: {format_duration(duration)}<br/>Published: "
-                f"{video_published_at.strftime('%Y-%m-%d') if video_published_at else 'Unknown'}<br/>"
-                f"Fetched: {created_at.strftime('%Y-%m-%d %H:%M')}",
-                meta_style,
-            )
-        )
-        story.append(Spacer(1, 14))
-        story.append(
-            Table(
-                [[""]],
-                colWidths=[460],
-                style=TableStyle([("LINEBELOW", (0, 0), (-1, -1), 1, colors.HexColor("#CBD5E1"))]),
-            )
-        )
-        story.append(Spacer(1, 14))
-
-        for paragraph in body_text.split("\n"):
-            if paragraph.strip():
-                safe_text = (
-                    paragraph.replace("&", "&amp;")
-                    .replace("<", "&lt;")
-                    .replace(">", "&gt;")
-                )
-                story.append(Paragraph(safe_text, body_style))
+        published = video_published_at.strftime("%Y-%m-%d") if video_published_at else "unknown"
+        meta_lines = [
+            escape(channel),
+            f"Duration {format_duration(duration)} · published {published} · saved {created_at:%Y-%m-%d %H:%M}",
+        ]
+        # reportlab parses Paragraph text as mini-HTML, so everything user-supplied is escaped.
+        story += [
+            Paragraph(escape(title), styles["title"]),
+            Paragraph("<br/>".join(meta_lines), styles["meta"]),
+            Spacer(1, 10),
+            HRFlowable(width="100%", thickness=0.6, color=colors.HexColor("#D8D2C6")),
+            Spacer(1, 12),
+        ]
+        story += [Paragraph(escape(line), styles["body"]) for line in body_text.split("\n") if line.strip()]
 
         doc.build(story)
     except Exception as exc:
