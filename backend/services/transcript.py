@@ -64,9 +64,18 @@ def _map_api_error(exc: Exception) -> Exception:
     return NetworkError("Couldn't download the transcript from YouTube.", details=type(exc).__name__)
 
 
+class _TimeoutSession(requests.Session):
+    """youtube-transcript-api calls requests without a timeout; a stalled connection would hang
+    the worker thread, and the per-URL lock with it, until the backend restarts."""
+
+    def request(self, *args: Any, **kwargs: Any) -> requests.Response:  # type: ignore[override]
+        kwargs.setdefault("timeout", get_settings().request_timeout_seconds)
+        return super().request(*args, **kwargs)
+
+
 def fetch_transcript_via_api(video_id: str) -> tuple[Segments, str]:
     try:
-        transcript_list = YouTubeTranscriptApi().list(video_id)
+        transcript_list = YouTubeTranscriptApi(http_client=_TimeoutSession()).list(video_id)
         try:
             transcript = transcript_list.find_transcript(LANGUAGE_PRIORITY)
         except yta.NoTranscriptFound:

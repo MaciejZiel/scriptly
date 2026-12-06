@@ -295,6 +295,30 @@ def test_refetch_without_metadata_keeps_the_saved_title(client: TestClient, monk
 # --- timeouts and playlists ------------------------------------------------------------
 
 
+def test_transcript_api_requests_have_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    import requests
+
+    clients: list[Any] = []
+
+    class CapturingApi:
+        def __init__(self, http_client: Any = None, **_kwargs: Any) -> None:
+            clients.append(http_client)
+
+        def list(self, _video_id: str) -> Any:
+            raise yta.TranscriptsDisabled("abcdefghijk")
+
+    monkeypatch.setattr(transcript, "YouTubeTranscriptApi", CapturingApi)
+    with pytest.raises(NoTranscriptError):
+        transcript.fetch_transcript_via_api(VIDEO_ID)
+
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(requests.Session, "request", lambda _self, *_a, **kw: seen.update(kw))
+    clients[0].get("https://www.youtube.com/watch?v=abcdefghijk")
+
+    # Without one, a stalled connection holds the worker thread and the per-URL lock forever.
+    assert seen["timeout"] > 0
+
+
 def test_yt_dlp_reads_one_video_even_from_a_playlist_link(monkeypatch: pytest.MonkeyPatch) -> None:
     stub_sources(monkeypatch, api=API_OK, info=INFO)
     seen_urls: list[str] = []
