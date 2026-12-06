@@ -54,8 +54,12 @@ class FakeTranscriptList:
         return iter(self._transcripts)
 
 
-def install_api(monkeypatch: pytest.MonkeyPatch, *, transcripts: list[FakeTranscript] | None = None,
-                list_error: Exception | None = None) -> None:
+def install_api(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    transcripts: list[FakeTranscript] | None = None,
+    list_error: Exception | None = None,
+) -> None:
     class FakeApi:
         def list(self, video_id: str) -> FakeTranscriptList:
             assert video_id == VIDEO_ID

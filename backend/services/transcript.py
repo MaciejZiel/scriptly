@@ -27,9 +27,7 @@ BLOCKED_MESSAGE = (
     "YouTube is blocking transcript requests from this network. "
     "This happens on VPNs and cloud IPs; try again later or from another connection."
 )
-TIMESTAMP_RE = re.compile(
-    r"^(?P<start>\d{2}:\d{2}(?::\d{2})?\.\d{3})\s+-->\s+(?P<end>\d{2}:\d{2}(?::\d{2})?\.\d{3})"
-)
+TIMESTAMP_RE = re.compile(r"^(?P<start>\d{2}:\d{2}(?::\d{2})?\.\d{3})\s+-->\s+(?P<end>\d{2}:\d{2}(?::\d{2})?\.\d{3})")
 
 
 def normalize_segments(segments: list[dict[str, Any]]) -> Segments:

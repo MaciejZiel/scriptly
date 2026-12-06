@@ -77,9 +77,7 @@ def get_history_item(transcript_id: int, db: DbSession) -> HistoryDetailResponse
 
 
 @router.get("/{transcript_id}/thumbnail")
-def get_thumbnail(
-    transcript_id: int, db: DbSession, if_none_match: Annotated[str | None, Header()] = None
-) -> Response:
+def get_thumbnail(transcript_id: int, db: DbSession, if_none_match: Annotated[str | None, Header()] = None) -> Response:
     record = db.get(TranscriptRecord, transcript_id)
     if record is None or not record.thumbnail_blob:
         return Response(status_code=404)

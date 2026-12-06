@@ -46,8 +46,11 @@ def _get_whisper_model():
         ) from exc
 
     settings = get_settings()
-    logger.info("Loading Whisper model (%s / %s). First run downloads ~500 MB.",
-                settings.whisper_model_size, settings.whisper_compute_type)
+    logger.info(
+        "Loading Whisper model (%s / %s). First run downloads ~500 MB.",
+        settings.whisper_model_size,
+        settings.whisper_compute_type,
+    )
     try:
         return WhisperModel(settings.whisper_model_size, device="cpu", compute_type=settings.whisper_compute_type)
     except Exception as exc:  # download or runtime init failures
