@@ -21,6 +21,11 @@ export const TOOLS_TABS: { id: ToolsTab; label: string }[] = [
   { id: "export", label: "Export" },
 ];
 
+/** A read-only copy can show a saved summary and export, but not edit, translate or summarize. */
+export function toolsTabs(readOnly: boolean) {
+  return readOnly ? TOOLS_TABS.filter(({ id }) => id === "summary" || id === "export") : TOOLS_TABS;
+}
+
 const EXPORTS: { kind: ExportKind; label: string; hint: string }[] = [
   { kind: "txt", label: "Text", hint: ".txt" },
   { kind: "pdf", label: "PDF", hint: ".pdf, for printing" },
@@ -58,31 +63,33 @@ export type ToolsPanelProps = {
   onExport: (kind: ExportKind) => void;
   onCopyText: (text: string) => void;
   onClose?: () => void;
+  readOnly?: boolean;
 };
 
 /** Notes, translation, summary and export for the open transcript. The parent owns the tab so
  * the reader's Export button can open it. Remount it per transcript (key). */
 export function ToolsPanel(props: ToolsPanelProps) {
-  const { transcript, tab, onTabChange, error, onDismissError, onClose } = props;
+  const { transcript, tab, onTabChange, error, onDismissError, onClose, readOnly = false } = props;
   const tabListRef = useRef<HTMLDivElement>(null);
+  const tabs = toolsTabs(readOnly);
 
   function handleTabKeys(event: KeyboardEvent<HTMLDivElement>) {
-    const index = TOOLS_TABS.findIndex(({ id }) => id === tab);
-    const last = TOOLS_TABS.length - 1;
+    const index = tabs.findIndex(({ id }) => id === tab);
+    const last = tabs.length - 1;
     const next = { ArrowRight: index === last ? 0 : index + 1, ArrowLeft: index === 0 ? last : index - 1, Home: 0, End: last }[
       event.key
     ];
     if (next === undefined) return;
     event.preventDefault();
-    onTabChange(TOOLS_TABS[next].id);
-    tabListRef.current?.querySelector<HTMLButtonElement>(`#tools-tab-${TOOLS_TABS[next].id}`)?.focus();
+    onTabChange(tabs[next].id);
+    tabListRef.current?.querySelector<HTMLButtonElement>(`#tools-tab-${tabs[next].id}`)?.focus();
   }
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-muted">
       <div className="flex shrink-0 items-center pl-3.5 pr-2 pt-3.5">
         <div aria-label="Tools" className="relative flex flex-1 gap-0.5" onKeyDown={handleTabKeys} ref={tabListRef} role="tablist">
-          {TOOLS_TABS.map(({ id, label }) => (
+          {tabs.map(({ id, label }) => (
             <button
               aria-controls={`tools-${id}`}
               aria-selected={tab === id}
@@ -116,8 +123,8 @@ export function ToolsPanel(props: ToolsPanelProps) {
         role="tabpanel"
       >
         <ErrorNote error={error} onDismiss={onDismissError} />
-        {tab === "notes" ? <NotesTab {...props} key={transcript.id} /> : null}
-        {tab === "translate" ? <TranslateTab {...props} /> : null}
+        {tab === "notes" && !readOnly ? <NotesTab {...props} key={transcript.id} /> : null}
+        {tab === "translate" && !readOnly ? <TranslateTab {...props} /> : null}
         {tab === "summary" ? <SummaryTab {...props} /> : null}
         {tab === "export" ? <ExportTab {...props} /> : null}
       </div>
@@ -255,9 +262,25 @@ function TranslateTab({ transcript, translatedText, translating, onTranslate, on
   );
 }
 
-function SummaryTab({ transcript, summary, summarizing, hasGeminiKey, onSummarize, onCopyText }: ToolsPanelProps) {
+function SummaryTab({ transcript, summary, summarizing, hasGeminiKey, onSummarize, onCopyText, readOnly }: ToolsPanelProps) {
   const lang = transcript.language.toLowerCase();
   const supported = lang.startsWith("en") || lang.startsWith("pl");
+
+  if (readOnly) {
+    return summary ? (
+      <>
+        <SummaryBlocks summary={summary} />
+        <div className="flex gap-2 pt-1">
+          <Button onClick={() => onCopyText(summary)} variant="ghost">
+            <Copy aria-hidden size={16} />
+            Copy
+          </Button>
+        </div>
+      </>
+    ) : (
+      <p className="text-sm text-muted-foreground">This transcript has no summary.</p>
+    );
+  }
 
   if (!hasGeminiKey) {
     return (
@@ -275,25 +298,10 @@ function SummaryTab({ transcript, summary, summarizing, hasGeminiKey, onSummariz
     return <p className="text-sm text-muted-foreground">Summaries work for English and Polish transcripts only.</p>;
   }
 
-  const blocks = summary ? summaryBlocks(summary) : [];
-
   return (
     <>
       {summary ? (
-        <div className="space-y-3 text-ui leading-[1.55]">
-          {blocks.map((block, index) =>
-            block.kind === "point" ? (
-              <p
-                className="relative pl-4 before:absolute before:left-0 before:top-[0.68em] before:h-0.5 before:w-1.5 before:bg-tape"
-                key={index}
-              >
-                {block.text}
-              </p>
-            ) : (
-              <p key={index}>{block.text}</p>
-            ),
-          )}
-        </div>
+        <SummaryBlocks summary={summary} />
       ) : (
         <p className="text-sm text-muted-foreground">
           The transcript is sent to Google Gemini and the summary is saved with it, in the transcript's language.
@@ -312,6 +320,25 @@ function SummaryTab({ transcript, summary, summarizing, hasGeminiKey, onSummariz
         ) : null}
       </div>
     </>
+  );
+}
+
+function SummaryBlocks({ summary }: { summary: string }) {
+  return (
+    <div className="space-y-3 text-ui leading-[1.55]">
+      {summaryBlocks(summary).map((block, index) =>
+        block.kind === "point" ? (
+          <p
+            className="relative pl-4 before:absolute before:left-0 before:top-[0.68em] before:h-0.5 before:w-1.5 before:bg-tape"
+            key={index}
+          >
+            {block.text}
+          </p>
+        ) : (
+          <p key={index}>{block.text}</p>
+        ),
+      )}
+    </div>
   );
 }
 

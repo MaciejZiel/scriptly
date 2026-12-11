@@ -1,11 +1,12 @@
 import { FormEvent, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { useAccess } from "@/hooks/useAccess";
 import { useSettings } from "@/hooks/useSettings";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,8 @@ const THEMES: { id: ThemePreference; label: string }[] = [
 ];
 
 export function SettingsPage() {
-  const { settings, loading, error, savingKey, saveSetting } = useSettings();
+  const access = useAccess();
+  const { settings, loading, error, savingKey, saveSetting } = useSettings(access?.canWrite === true);
   const { preference, setPreference } = useTheme();
   const toast = useToast();
   const [draft, setDraft] = useState("");
@@ -47,6 +49,9 @@ export function SettingsPage() {
       // Shown by the ErrorNote below.
     }
   }
+
+  // A read-only copy has nothing to set; its visitors go back to the library.
+  if (access && !access.canWrite) return <Navigate replace to="/" />;
 
   return (
     <div className="h-full overflow-y-auto">

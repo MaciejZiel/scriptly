@@ -10,7 +10,8 @@ const DEFAULT_SETTINGS: SettingsMap = {
 
 export type SaveSettingOptions = { allowClear?: boolean };
 
-export function useSettings() {
+/** Settings need write access; pass enabled=false on a read-only copy so nothing is requested. */
+export function useSettings(enabled = true) {
   const [settings, setSettings] = useState<SettingsMap>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
@@ -48,8 +49,9 @@ export function useSettings() {
   );
 
   useEffect(() => {
-    void refreshSettings();
-  }, [refreshSettings]);
+    if (enabled) void refreshSettings();
+    else setLoading(false);
+  }, [enabled, refreshSettings]);
 
   return {
     settings,

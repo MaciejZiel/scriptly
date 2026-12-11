@@ -12,8 +12,9 @@ import { DeleteDialog } from "@/components/workspace/DeleteDialog";
 import { EmptyState } from "@/components/workspace/EmptyState";
 import { LibraryRail } from "@/components/workspace/LibraryRail";
 import { QueueList } from "@/components/workspace/QueueList";
-import { ToolsPanel, type ToolsPanelProps, TOOLS_TABS, type ToolsTab } from "@/components/workspace/ToolsPanel";
+import { ToolsPanel, type ToolsPanelProps, type ToolsTab, toolsTabs } from "@/components/workspace/ToolsPanel";
 import { TranscriptReader } from "@/components/workspace/TranscriptReader";
+import { useAccess } from "@/hooks/useAccess";
 import { useHistory } from "@/hooks/useHistory";
 import { finishedTranscripts, type QueueItem, useQueue } from "@/hooks/useQueue";
 import { useSettings } from "@/hooks/useSettings";
@@ -32,9 +33,14 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export function WorkspacePage() {
+  const access = useAccess();
+  // Write controls appear once the backend has said they may be used (always, locally).
+  const canWrite = access?.canWrite === true;
+  const readOnly = !canWrite;
+  const firstTab: ToolsTab = readOnly ? "summary" : "notes";
   const history = useHistory();
   const queue = useQueue();
-  const settings = useSettings();
+  const settings = useSettings(canWrite);
   const transcript = useTranscript(history.selectedItem);
   const toast = useToast();
   const theme = useTheme();
@@ -47,7 +53,7 @@ export function WorkspacePage() {
   const [links, setLinks] = useState("");
   // Phones fold the composer away while reading; there is no room for both.
   const [composerOpen, setComposerOpen] = useState(false);
-  const [toolsTab, setToolsTab] = useState<ToolsTab>("notes");
+  const [toolsTab, setToolsTab] = useState<ToolsTab>(firstTab);
   const [refreshedIds, setRefreshedIds] = useState<ReadonlySet<number>>(new Set());
 
   const { items, search, selectedId, selectedItem, loadHistory, selectHistoryItem } = history;
@@ -68,8 +74,9 @@ export function WorkspacePage() {
     if (selectedId === null && items.length > 0) void selectHistoryItem(items[0].id);
   }, [items, selectedId, selectHistoryItem]);
 
-  // Each transcript starts on Notes; Export only switches the tab for the one in front of you.
-  useEffect(() => setToolsTab("notes"), [selectedId]);
+  // Each transcript starts on Notes (Summary on a read-only copy); Export only switches the tab
+  // for the one in front of you.
+  useEffect(() => setToolsTab(firstTab), [selectedId, firstTab]);
 
   const openTranscript = useCallback(
     (id: number) => {
@@ -165,10 +172,11 @@ export function WorkspacePage() {
       items={items}
       loading={history.loading}
       onClose={onClose}
-      onDelete={setDeleteId}
+      onDelete={canWrite ? setDeleteId : undefined}
       onSearchChange={history.setSearch}
       onSelect={openTranscript}
       search={search}
+      remote={access?.publicMode === true}
       selectedId={selectedId}
       unavailable={backendDown}
     />
@@ -198,10 +206,11 @@ export function WorkspacePage() {
     exporting,
     onExport: (kind) => void handleExport(kind),
     onCopyText: (text) => void copyText(text),
+    readOnly,
   };
 
   const readerLoading = selectedId !== null && selectedItem?.id !== selectedId;
-  const showDeck = !backendDown && (queue.items.length > 0 || history.error !== null);
+  const showDeck = !backendDown && ((canWrite && queue.items.length > 0) || history.error !== null);
 
   function openTools(tab?: ToolsTab) {
     if (tab) setToolsTab(tab);
@@ -214,7 +223,7 @@ export function WorkspacePage() {
         <span className="condensed mr-auto text-[1.5rem] font-extrabold leading-none tracking-[0.005em] [font-stretch:70%] lg:mr-6">
           Scriptly
         </span>
-        {backendDown ? null : (
+        {backendDown || !canWrite ? null : (
           <div
             className={cn(
               "order-last basis-full lg:order-none lg:flex-1 lg:basis-auto",
@@ -229,7 +238,7 @@ export function WorkspacePage() {
           <Button aria-label="Library" className="lg:hidden" onClick={() => setLibraryOpen(true)} size="icon" variant="ghost">
             <Library aria-hidden size={19} />
           </Button>
-          {selectedItem && !backendDown ? (
+          {selectedItem && !backendDown && canWrite ? (
             <Button
               aria-controls="composer"
               aria-expanded={!composerFolded}
@@ -252,11 +261,21 @@ export function WorkspacePage() {
           >
             {theme.dark ? <Sun aria-hidden size={18} /> : <Moon aria-hidden size={18} />}
           </Button>
-          <Button asChild className="max-sm:hidden" size="icon" variant="ghost">
-            <Link aria-label="Settings" title="Settings" to="/settings">
-              <Settings aria-hidden size={18} />
-            </Link>
-          </Button>
+          {canWrite ? (
+            <Button asChild className="max-sm:hidden" size="icon" variant="ghost">
+              <Link aria-label="Settings" title="Settings" to="/settings">
+                <Settings aria-hidden size={18} />
+              </Link>
+            </Button>
+          ) : access?.publicMode ? (
+            // A plain link: the sign-in form is served by the API, outside the app's routes.
+            <a
+              className="semi-condensed px-2.5 text-meta text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              href={`${apiBaseUrl()}/auth/login`}
+            >
+              Read-only copy · Owner sign-in
+            </a>
+          ) : null}
         </div>
       </header>
 
@@ -315,7 +334,7 @@ export function WorkspacePage() {
 
       {selectedItem && !backendDown ? (
         <nav aria-label="Transcript tools" className="flex shrink-0 justify-around bg-muted px-2 py-1.5 md:hidden">
-          {TOOLS_TABS.map(({ id, label }) => (
+          {toolsTabs(readOnly).map(({ id, label }) => (
             <button
               className="h-11 rounded px-2.5 text-sm font-semibold text-muted-foreground transition-colors duration-150 active:bg-secondary"
               key={id}

@@ -114,6 +114,20 @@ export async function summarizeTranscript(id: number) {
   return response.data;
 }
 
+export type Access = { publicMode: boolean; canWrite: boolean };
+
+/** Whether this visitor may change anything. A public copy of the app is read-only until the owner
+ * signs in; a backend from before public mode has no /auth route and is always writable. */
+export async function getAccess(): Promise<Access> {
+  try {
+    const response = await api.get<{ public_mode: boolean; can_write: boolean }>("/auth/status");
+    return { publicMode: response.data.public_mode, canWrite: response.data.can_write };
+  } catch (error) {
+    if (error instanceof AxiosError && error.response?.status === 404) return { publicMode: false, canWrite: true };
+    throw error;
+  }
+}
+
 export async function getSettings() {
   const response = await api.get<{ settings: SettingsMap }>("/settings");
   return response.data.settings;

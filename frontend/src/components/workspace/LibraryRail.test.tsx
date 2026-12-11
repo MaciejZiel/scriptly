@@ -76,3 +76,26 @@ describe("LibraryRail keyboard", () => {
     expect(screen.getByRole("button", { name: /^First talk/ })).toHaveProperty("tabIndex", 0);
   });
 });
+
+describe("LibraryRail on a read-only copy", () => {
+  it("has no delete buttons and ignores the Delete key", () => {
+    render(
+      <MemoryRouter>
+        <LibraryRail
+          items={[item(1, "First talk")]}
+          loading={false}
+          onSearchChange={vi.fn()}
+          onSelect={vi.fn()}
+          remote
+          search=""
+          selectedId={1}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
+    const row = screen.getByRole("button", { name: /First talk/ });
+    row.focus();
+    fireEvent.keyDown(row, { key: "Delete" });
+    expect(screen.getByText(/^1 transcript$/)).toBeTruthy();
+  });
+});

@@ -14,9 +14,12 @@ type LibraryRailProps = {
   selectedId: number | null;
   onSearchChange: (value: string) => void;
   onSelect: (id: number) => void;
-  onDelete: (id: number) => void;
+  /** Left out on a read-only copy: no delete buttons. */
+  onDelete?: (id: number) => void;
   onClose?: () => void;
   unavailable?: boolean;
+  /** The library lives on a server, not on the visitor's computer (public copy). */
+  remote?: boolean;
   className?: string;
 };
 
@@ -30,6 +33,7 @@ export function LibraryRail({
   onDelete,
   onClose,
   unavailable = false,
+  remote = false,
   className,
 }: LibraryRailProps) {
   const listRef = useRef<HTMLUListElement>(null);
@@ -49,7 +53,7 @@ export function LibraryRail({
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (current < 0) return;
 
-    if (event.key === "Delete") {
+    if (event.key === "Delete" && onDelete) {
       event.preventDefault();
       onDelete(items[current].id);
       return;
@@ -146,6 +150,7 @@ export function LibraryRail({
                     {item.label ? <span className="truncate">{item.label}</span> : null}
                   </span>
                 </button>
+{onDelete ? (
                 <button
                   aria-label={`Delete “${item.title}”`}
                   tabIndex={-1}
@@ -155,6 +160,7 @@ export function LibraryRail({
                 >
                   <Trash2 aria-hidden size={15} />
                 </button>
+) : null}
               </li>
             );
           })}
@@ -164,7 +170,7 @@ export function LibraryRail({
       {unavailable || items.length === 0 ? null : (
         <p className="shrink-0 px-[1.125rem] pb-4 pt-3 text-meta text-muted-foreground">
           {items.length === 1 ? "1 transcript" : `${items.length} transcripts`}
-          {searching ? " found" : " on this computer"}
+          {searching ? " found" : remote ? "" : " on this computer"}
         </p>
       )}
     </nav>
