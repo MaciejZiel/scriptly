@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import hashlib
 import logging
@@ -15,13 +14,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import BinaryIO
-from uuid import uuid4
 
-from fastapi import UploadFile
-
-from bootstrap import resolve_media_storage_path
 from config import get_settings
-from exceptions import FileTooLargeError, NetworkError, TranscriptionError, UnsupportedMediaError
+from exceptions import FileTooLargeError, TranscriptionError, UnsupportedMediaError
 from schemas import TranscriptSegment
 
 logger = logging.getLogger(__name__)
@@ -154,17 +149,6 @@ def save_upload(source: BinaryIO, destination: Path, extension: str) -> SavedUpl
         raise
 
     return SavedUpload(size=total, sha256=sha256.hexdigest(), legacy_hash=sha1.hexdigest()[:32])
-
-
-def _save_upload_to_disk(source_file: UploadFile) -> tuple[Path, str, str, SavedUpload]:
-    original_filename = source_file.filename or "upload"
-    extension, source_type = validate_upload(source_file.filename, source_file.content_type)
-
-    target_dir = resolve_media_storage_path()
-    target_dir.mkdir(parents=True, exist_ok=True)
-    stored_path = target_dir / f"{uuid4().hex}{extension}"
-    saved = save_upload(source_file.file, stored_path, extension)
-    return stored_path, original_filename, source_type, saved
 
 
 def _stable_video_id(content_hash: str, original_filename: str) -> str:
@@ -346,32 +330,3 @@ def build_upload_payload(
         "transcript_text": transcript_text,
         "video_published_at": None,
     }
-
-
-def _transcribe_stored_upload(stored_path: Path, original_filename: str, source_type: str, saved: SavedUpload):
-    with extract_audio(stored_path, source_type) as audio_path:
-        transcription = transcribe_file(audio_path)
-    return build_upload_payload(
-        original_filename=original_filename,
-        source_type=source_type,
-        stored_name=stored_path.name,
-        legacy_hash=saved.legacy_hash,
-        transcription=transcription,
-    )
-
-
-async def ingest_uploaded_media(source_file: UploadFile) -> dict[str, object]:
-    try:
-        stored_path, original_filename, source_type, saved = await asyncio.to_thread(_save_upload_to_disk, source_file)
-    except (UnsupportedMediaError, FileTooLargeError):
-        raise
-    except OSError as exc:
-        raise NetworkError("Failed to save the uploaded media file.", details=str(exc)) from exc
-
-    try:
-        return await asyncio.to_thread(_transcribe_stored_upload, stored_path, original_filename, source_type, saved)
-    finally:
-        try:
-            stored_path.unlink(missing_ok=True)
-        except OSError as exc:
-            logger.warning("Failed to remove uploaded file %s: %s", stored_path, exc)

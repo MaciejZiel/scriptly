@@ -5,7 +5,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
 
 from exceptions import TranscriptionError
 from services import local_media
@@ -46,28 +45,6 @@ def test_decode_errors_during_iteration_become_transcription_errors(whisper, tmp
         local_media.transcribe_file(tmp_path / "audio.mp3")
 
 
-def test_upload_mp3_is_transcribed_and_saved(client: TestClient, whisper) -> None:
-    whisper(FakeWhisper([segment(" Dzień dobry ", 0.0, 1.5), segment("", 1.5, 2.0), segment("Do widzenia", 2.0, 4.25)]))
-
-    response = client.post("/transcript/upload", files=[("files", ("Nagranie.mp3", b"ID3fake-audio", "audio/mpeg"))])
-
-    [item] = response.json()
-    assert item["status"] == "success"
-    assert item["title"] == "Nagranie"
-    assert item["language"] == "pl"
-    assert item["transcript_text"] == "Dzień dobry\nDo widzenia"
-    assert item["duration"] == 4
-
-
-def test_upload_rejects_other_file_types(client: TestClient) -> None:
-    response = client.post("/transcript/upload", files=[("files", ("notes.txt", b"hello", "text/plain"))])
-
-    [item] = response.json()
-    assert item["status"] == "error"
-    assert item["error_type"] == "UnsupportedMediaError"
-    assert item["url"] == "notes.txt"
-
-
 def test_parallel_uploads_load_the_whisper_model_once(monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
     import threading
@@ -95,14 +72,3 @@ def test_parallel_uploads_load_the_whisper_model_once(monkeypatch: pytest.Monkey
         local_media._load_whisper_model.cache_clear()
 
     assert len(loads) == 1
-
-
-def test_upload_route_caps_the_request_before_it_is_spooled_to_disk() -> None:
-    # The per-file check in _save_upload_to_disk only runs after Starlette has already spooled
-    # the whole multipart body, so the route itself must refuse oversized requests.
-    import routers.transcript as transcript_router
-
-    [route] = [route for route in transcript_router.router.routes if route.path == "/transcript/upload"]
-
-    assert route.max_body_size == local_media.MAX_UPLOAD_REQUEST_BYTES
-    assert local_media.MAX_UPLOAD_REQUEST_BYTES >= local_media.MAX_UPLOAD_BYTES

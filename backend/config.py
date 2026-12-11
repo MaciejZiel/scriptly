@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     whisper_compute_type: str = Field(default="int8", alias="WHISPER_COMPUTE_TYPE")
     # ffmpeg only copies the audio track out of a video; half an hour means it is stuck.
     ffmpeg_timeout_seconds: float = Field(default=1800.0, alias="FFMPEG_TIMEOUT_SECONDS")
+    # Whisper uses every core it gets, so by default one file is transcribed at a time.
+    transcribe_workers: int = Field(default=1, ge=1, alias="TRANSCRIBE_WORKERS")
+    # Uploads waiting or running at once; one more is refused with 429.
+    max_pending_jobs: int = Field(default=10, ge=1, alias="MAX_PENDING_JOBS")
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parent / ".env",

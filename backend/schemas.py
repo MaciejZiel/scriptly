@@ -53,6 +53,26 @@ class TranscriptErrorResponse(BaseModel):
     details: str = ""
 
 
+class UploadJobStatus(BaseModel):
+    job_id: str
+    filename: str
+    state: Literal["queued", "processing", "done", "error", "cancelled"]
+    stage: Literal["queued", "extracting", "transcribing", "saving", "done", "failed", "cancelled", "interrupted"]
+    # Share of the audio Whisper has got through (end of the last segment over the length), 0 to 1.
+    # None until the length is known.
+    progress: float | None = None
+    processed_seconds: float = 0.0
+    duration_seconds: float | None = None
+    # 1 for the next job a worker picks up; None once the job is no longer waiting.
+    queue_position: int | None = None
+    # True when the transcript came from an earlier upload of the same file.
+    cached: bool = False
+    cancel_requested: bool = False
+    error: ErrorResponse | None = None
+    # The saved transcript, once the job is done.
+    result: TranscriptSuccessResponse | None = None
+
+
 class HistoryListItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

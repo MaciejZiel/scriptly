@@ -23,6 +23,7 @@ from config import get_settings
 from database import Base, SessionLocal, engine
 from error_handlers import register_exception_handlers
 from schemas import HealthResponse
+from services import upload_jobs
 from settings_service import seed_default_settings
 
 load_dotenv()
@@ -46,9 +47,13 @@ async def lifespan(_: FastAPI):
         seed_default_settings(db)
     finally:
         db.close()
+    upload_jobs.start(get_settings().transcribe_workers)
     logger.info("Scriptly API ready")
-    yield
-    logger.info("Scriptly API shutting down")
+    try:
+        yield
+    finally:
+        logger.info("Scriptly API shutting down")
+        upload_jobs.stop()
 
 
 app = FastAPI(title="Scriptly API", version="0.1.0", lifespan=lifespan)

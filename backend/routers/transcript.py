@@ -3,16 +3,19 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterable, AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, File, UploadFile
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from database import DbSession
-from exceptions import ScriptlyError
-from schemas import TranscriptBatchItem, TranscriptBatchRequest
-from services.local_media import MAX_UPLOAD_REQUEST_BYTES, ingest_uploaded_media
+from exceptions import NotFoundError, ScriptlyError
+from schemas import TranscriptBatchItem, TranscriptBatchRequest, UploadJobStatus
+from services import upload_jobs
+from services.local_media import MAX_UPLOAD_REQUEST_BYTES
 from services.transcript_manager import (
     build_success_response,
     fetch_remote_transcript_payload,
@@ -116,21 +119,46 @@ async def fetch_transcripts(payload: TranscriptBatchRequest, db: DbSession) -> l
     return results
 
 
-@router.post("/upload", response_model=list[TranscriptBatchItem], max_body_size=MAX_UPLOAD_REQUEST_BYTES)
-async def upload_transcripts(
-    files: Annotated[list[UploadFile], File()],
-    db: DbSession,
-) -> list[dict[str, object]]:
-    results: list[dict[str, object]] = []
+@router.post("/jobs", status_code=202, max_body_size=MAX_UPLOAD_REQUEST_BYTES)
+def create_upload_job(file: Annotated[UploadFile, File()], db: DbSession) -> UploadJobStatus:
+    """Store one mp3 or mp4 and queue it for Whisper. Follow it at /transcript/jobs/{id}/events."""
+    return upload_jobs.accept_upload(db, file.file, file.filename, file.content_type)
 
-    for source_file in files:
-        file_label = source_file.filename or "upload"
-        try:
-            local_payload = await ingest_uploaded_media(source_file)
-            record, already_saved = await asyncio.to_thread(upsert_transcript_record, db, local_payload)
-            results.append(build_success_response(record, already_saved=already_saved))
-        except Exception as exc:  # report per file, keep going
-            db.rollback()
-            results.append(_error_entry(file_label, exc))
 
-    return results
+@router.get("/jobs/{job_id}")
+def get_upload_job(job_id: str) -> UploadJobStatus:
+    status = upload_jobs.get_status(job_id)
+    if status is None:
+        raise NotFoundError("This upload is not in the queue.", details=job_id)
+    return status
+
+
+@router.post("/jobs/{job_id}/cancel")
+def cancel_upload_job(job_id: str) -> UploadJobStatus:
+    return upload_jobs.cancel(job_id)
+
+
+# A stream ends after this long and EventSource reconnects by itself. Uvicorn waits for open
+# responses before it shuts down, so a stream that lasts as long as the job would hold Ctrl+C up.
+SSE_STREAM_SECONDS = 15.0
+SSE_POLL_SECONDS = 0.5
+
+
+@router.get("/jobs/{job_id}/events", response_class=EventSourceResponse)
+async def stream_upload_job(job_id: str) -> AsyncIterable[ServerSentEvent]:
+    """Send the job status whenever it changes, until the job finishes."""
+    yield ServerSentEvent(retry=1000, comment="connected")
+    deadline = time.monotonic() + SSE_STREAM_SECONDS
+    last: UploadJobStatus | None = None
+    while True:
+        status = upload_jobs.get_status(job_id)
+        if status is None:
+            # Not named "error": EventSource uses that name for connection errors.
+            yield ServerSentEvent(event="not_found", data={"job_id": job_id})
+            return
+        if status != last:
+            yield ServerSentEvent(data=status.model_dump(mode="json"))
+            last = status
+        if status.state in upload_jobs.FINISHED_STATES or time.monotonic() > deadline:
+            return
+        await asyncio.sleep(SSE_POLL_SECONDS)
