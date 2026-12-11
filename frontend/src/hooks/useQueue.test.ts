@@ -1,18 +1,44 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { TranscriptBatchItem, TranscriptBatchSuccess } from "@/types";
+import type { TranscriptBatchItem, TranscriptBatchSuccess, UploadJobStatus } from "@/types";
 
 vi.mock("@/lib/api", () => ({
   fetchTranscriptBatch: vi.fn(),
-  uploadTranscriptFiles: vi.fn(),
+  createUploadJob: vi.fn(),
+  cancelUploadJob: vi.fn(),
+}));
+vi.mock("@/lib/uploadJobs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/uploadJobs")>()),
+  followUploadJob: vi.fn(),
 }));
 
-import { fetchTranscriptBatch, uploadTranscriptFiles } from "@/lib/api";
+import { cancelUploadJob, createUploadJob, fetchTranscriptBatch } from "@/lib/api";
+import { followUploadJob } from "@/lib/uploadJobs";
 import { canRetry, finishedTranscripts, type QueueItem, useQueue } from "@/hooks/useQueue";
 
 const mockedFetch = vi.mocked(fetchTranscriptBatch);
-const mockedUpload = vi.mocked(uploadTranscriptFiles);
+const mockedCreate = vi.mocked(createUploadJob);
+const mockedCancel = vi.mocked(cancelUploadJob);
+const mockedFollow = vi.mocked(followUploadJob);
+
+function job(overrides: Partial<UploadJobStatus> = {}): UploadJobStatus {
+  return {
+    job_id: "job-1",
+    filename: "a.mp3",
+    state: "queued",
+    stage: "queued",
+    progress: null,
+    processed_seconds: 0,
+    duration_seconds: null,
+    queue_position: 1,
+    cached: false,
+    cancel_requested: false,
+    error: null,
+    result: null,
+    ...overrides,
+  };
+}
 
 function success(url: string, id: number): TranscriptBatchSuccess {
   return {
@@ -122,23 +148,122 @@ describe("useQueue auto-clear", () => {
 });
 
 describe("useQueue.enqueueFiles", () => {
-  it("uploads one file per request, so the request size cap is about one file", async () => {
+  beforeEach(() => {
+    mockedCreate.mockReset();
+    mockedFollow.mockReset();
+    mockedCancel.mockReset();
+  });
+
+  it("uploads one file per request and follows each job to its transcript", async () => {
     const files = [new File(["a"], "a.mp3"), new File(["b"], "b.mp3")];
-    mockedUpload.mockReset();
-    mockedUpload
-      .mockResolvedValueOnce([success("a.mp3", 1)])
-      .mockRejectedValueOnce({ response: { status: 413, data: { detail: "Request Entity Too Large" } } });
+    mockedCreate
+      .mockResolvedValueOnce(job({ job_id: "job-a" }))
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: { status: 413, data: { error_type: "FileTooLargeError", message: "Too big", details: "" } },
+      });
+    mockedFollow.mockImplementation(async (jobId, onUpdate) => {
+      onUpdate(job({ job_id: jobId, state: "processing", stage: "transcribing", progress: 0.5 }));
+      return job({ job_id: jobId, state: "done", stage: "done", progress: 1, result: success("a.mp3", 1) });
+    });
+    const { result } = renderHook(() => useQueue());
+
+    let settled: QueueItem[] = [];
+    await act(async () => {
+      settled = await result.current.enqueueFiles(files);
+    });
+
+    expect(mockedCreate.mock.calls.map(([file]) => file)).toEqual(files);
+    expect(mockedFollow).toHaveBeenCalledTimes(1);
+    expect(finishedTranscripts(settled).map((item) => item.id)).toEqual([1]);
+    expect(result.current.items.map((item) => [item.label, item.status, item.error?.error_type])).toEqual([
+      ["a.mp3", "done", undefined],
+      ["b.mp3", "error", "FileTooLargeError"],
+    ]);
+  });
+
+  it("sends the next file once the previous one is stored, not once it is transcribed", async () => {
+    const files = [new File(["a"], "a.mp3"), new File(["b"], "b.mp3")];
+    mockedCreate.mockImplementation(async (file) => job({ job_id: `job-${file.name}` }));
+    mockedFollow.mockReturnValue(new Promise(() => {}));
     const { result } = renderHook(() => useQueue());
 
     await act(async () => {
-      await result.current.enqueueFiles(files);
+      void result.current.enqueueFiles(files);
     });
 
-    expect(mockedUpload.mock.calls).toEqual([[[files[0]]], [[files[1]]]]);
-    expect(result.current.items.map((item) => [item.label, item.status, item.error?.error_type])).toEqual([
-      ["a.mp3", "done", undefined],
-      ["b.mp3", "error", "UnsupportedMediaError"],
-    ]);
+    expect(mockedCreate).toHaveBeenCalledTimes(2);
+    expect(result.current.items.map((item) => item.jobId)).toEqual(["job-a.mp3", "job-b.mp3"]);
+    expect(result.current.items.every((item) => item.status === "fetching")).toBe(true);
+  });
+
+  it("settles a file the backend already knew at once, without following it", async () => {
+    mockedCreate.mockResolvedValue(job({ state: "done", stage: "done", cached: true, result: success("a.mp3", 3) }));
+    const { result } = renderHook(() => useQueue());
+
+    await act(async () => {
+      await result.current.enqueueFiles([new File(["a"], "a.mp3")]);
+    });
+
+    expect(mockedFollow).not.toHaveBeenCalled();
+    expect(result.current.items[0].status).toBe("done");
+  });
+
+  it("reports a failed job with the backend's reason", async () => {
+    mockedCreate.mockResolvedValue(job());
+    mockedFollow.mockResolvedValue(
+      job({ state: "error", stage: "failed", error: { error_type: "TranscriptionError", message: "No speech", details: "" } }),
+    );
+    const { result } = renderHook(() => useQueue());
+
+    await act(async () => {
+      await result.current.enqueueFiles([new File(["a"], "a.mp3")]);
+    });
+
+    expect(result.current.items[0].error?.message).toBe("No speech");
+  });
+
+  it("cancels a queued job through the backend", async () => {
+    let finish: (status: UploadJobStatus) => void = () => {};
+    mockedCreate.mockResolvedValue(job());
+    mockedFollow.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    mockedCancel.mockResolvedValue(job({ cancel_requested: true }));
+    const { result } = renderHook(() => useQueue());
+    await act(async () => {
+      void result.current.enqueueFiles([new File(["a"], "a.mp3")]);
+    });
+
+    await act(async () => {
+      await result.current.cancelItem(result.current.items[0].id);
+    });
+    expect(mockedCancel).toHaveBeenCalledWith("job-1");
+    expect(result.current.items[0].job?.cancelRequested).toBe(true);
+
+    await act(async () => {
+      finish(job({ state: "cancelled", stage: "cancelled", error: { error_type: "JobCancelled", message: "Cancelled.", details: "" } }));
+    });
+    expect(result.current.items[0].status).toBe("error");
+    expect(canRetry(result.current.items[0])).toBe(true);
+  });
+
+  it("cancelling during the upload aborts the request", async () => {
+    mockedCreate.mockImplementation(
+      (_file, signal) =>
+        new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(new Error("canceled")))),
+    );
+    const { result } = renderHook(() => useQueue());
+    let done: Promise<QueueItem[]> = Promise.resolve([]);
+    await act(async () => {
+      done = result.current.enqueueFiles([new File(["a"], "a.mp3")]);
+    });
+
+    await act(async () => {
+      await result.current.cancelItem(result.current.items[0].id);
+      await done;
+    });
+
+    expect(mockedCancel).not.toHaveBeenCalled();
+    expect(result.current.items[0].error?.error_type).toBe("JobCancelled");
   });
 });
 
@@ -153,5 +278,7 @@ describe("canRetry", () => {
     expect(canRetry(failed("InvalidURLError"))).toBe(false);
     expect(canRetry(failed("UnsupportedMediaError"))).toBe(false);
     expect(canRetry(failed("NoTranscriptError"))).toBe(false);
+    expect(canRetry(failed("FileTooLargeError"))).toBe(false);
+    expect(canRetry(failed("QueueFullError"))).toBe(true);
   });
 });

@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import api, {
   REQUEST_TIMEOUTS,
+  createUploadJob,
   exportTranscript,
   fetchHistory,
   fetchTranscriptBatch,
   resolveApiBaseUrl,
   summarizeTranscript,
   translateTranscript,
-  uploadTranscriptFiles,
 } from "@/lib/api";
 
 const DEFAULT_URL = "http://localhost:8000";
@@ -67,7 +67,7 @@ describe("request timeouts", () => {
   it("gives slow operations more time than the 30 s default", async () => {
     await fetchHistory();
     await fetchTranscriptBatch(["https://youtu.be/abc"]);
-    await uploadTranscriptFiles([new File(["x"], "a.mp3")]);
+    await createUploadJob(new File(["x"], "a.mp3"));
     await summarizeTranscript(1);
     await translateTranscript(1, "en_to_pl");
     await exportTranscript("pdf", 1);
@@ -75,7 +75,7 @@ describe("request timeouts", () => {
     expect(seen.map((config) => [config.url, config.timeout])).toEqual([
       ["/history", REQUEST_TIMEOUTS.default],
       ["/transcript/batch", REQUEST_TIMEOUTS.batch],
-      ["/transcript/upload", REQUEST_TIMEOUTS.upload],
+      ["/transcript/jobs", REQUEST_TIMEOUTS.upload],
       ["/summarize", REQUEST_TIMEOUTS.summarize],
       ["/translate", REQUEST_TIMEOUTS.translate],
       ["/export/pdf", REQUEST_TIMEOUTS.export],

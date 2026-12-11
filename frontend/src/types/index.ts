@@ -69,6 +69,26 @@ export type TranscriptBatchError = {
 
 export type TranscriptBatchItem = TranscriptBatchSuccess | TranscriptBatchError;
 
+export type UploadJobState = "queued" | "processing" | "done" | "error" | "cancelled";
+
+export type UploadJobStatus = {
+  job_id: string;
+  filename: string;
+  state: UploadJobState;
+  stage: "queued" | "extracting" | "transcribing" | "saving" | "done" | "failed" | "cancelled" | "interrupted";
+  /** Share of the audio transcribed so far, 0 to 1; null until Whisper knows the length. */
+  progress: number | null;
+  processed_seconds: number;
+  duration_seconds: number | null;
+  /** 1 for the next file a worker picks up; null once it is no longer waiting. */
+  queue_position: number | null;
+  /** The transcript came from an earlier upload of the same file. */
+  cached: boolean;
+  cancel_requested: boolean;
+  error: ApiError | null;
+  result: TranscriptBatchSuccess | null;
+};
+
 export type SettingsMap = {
   gemini_api_key: string;
 };

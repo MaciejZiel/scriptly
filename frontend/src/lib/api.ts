@@ -6,6 +6,7 @@ import type {
   SettingsMap,
   TranscriptBatchItem,
   TranscriptRecord,
+  UploadJobStatus,
 } from "@/types";
 
 export type ExportKind = "txt" | "pdf" | "docx";
@@ -26,8 +27,8 @@ export function resolveApiBaseUrl() {
   return injected && LOOPBACK_URL.test(injected) ? injected : fallback;
 }
 
-// Milliseconds. 0 means no limit: local Whisper on a long recording can take longer than any
-// sensible timeout, and the queue shows elapsed time instead.
+// Milliseconds. 0 means no limit: sending a 1 GB file can take a while on a slow disk, and the
+// transcription itself runs as a job the queue follows separately.
 export const REQUEST_TIMEOUTS = {
   default: 30_000,
   batch: 10 * 60_000,
@@ -52,17 +53,30 @@ export async function fetchTranscriptBatch(urls: string[]) {
   return response.data;
 }
 
-export async function uploadTranscriptFiles(files: File[]) {
+/** Sends one file and returns the queued job (202), or a finished one when the file was seen before. */
+export async function createUploadJob(file: File, signal?: AbortSignal) {
   const formData = new FormData();
-  for (const file of files) {
-    formData.append("files", file);
-  }
-
-  const response = await api.post<TranscriptBatchItem[]>("/transcript/upload", formData, {
+  formData.append("file", file);
+  const response = await api.post<UploadJobStatus>("/transcript/jobs", formData, {
     headers: { "Content-Type": "multipart/form-data" },
     timeout: REQUEST_TIMEOUTS.upload,
+    signal,
   });
   return response.data;
+}
+
+export async function getUploadJob(jobId: string) {
+  const response = await api.get<UploadJobStatus>(`/transcript/jobs/${encodeURIComponent(jobId)}`);
+  return response.data;
+}
+
+export async function cancelUploadJob(jobId: string) {
+  const response = await api.post<UploadJobStatus>(`/transcript/jobs/${encodeURIComponent(jobId)}/cancel`);
+  return response.data;
+}
+
+export function uploadJobEventsUrl(jobId: string) {
+  return `${apiBaseUrl()}/transcript/jobs/${encodeURIComponent(jobId)}/events`;
 }
 
 export async function fetchHistory(search = "") {

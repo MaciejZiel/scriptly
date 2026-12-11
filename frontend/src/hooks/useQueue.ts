@@ -1,10 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { fetchTranscriptBatch, uploadTranscriptFiles } from "@/lib/api";
+import { cancelUploadJob, createUploadJob, fetchTranscriptBatch } from "@/lib/api";
+import { followUploadJob, isFinished } from "@/lib/uploadJobs";
 import { normalizeApiError } from "@/lib/utils";
-import type { ApiError, TranscriptBatchItem, TranscriptBatchSuccess } from "@/types";
+import type { ApiError, TranscriptBatchItem, TranscriptBatchSuccess, UploadJobStatus } from "@/types";
 
 type RetryPayload = { kind: "url"; url: string } | { kind: "file"; file: File };
+
+/** Where an uploaded file is: being sent, waiting for Whisper, or being transcribed. */
+export type FileJob = {
+  stage: "uploading" | UploadJobStatus["stage"];
+  progress: number | null;
+  processedSeconds: number;
+  durationSeconds: number | null;
+  queuePosition: number | null;
+  cancelRequested: boolean;
+};
 
 export type QueueItem = {
   id: string;
@@ -16,7 +27,40 @@ export type QueueItem = {
   error?: ApiError;
   result?: TranscriptBatchSuccess;
   retry: RetryPayload;
+  /** Set for files once the backend has accepted them. */
+  jobId?: string;
+  job?: FileJob;
 };
+
+const UPLOADING: FileJob = {
+  stage: "uploading",
+  progress: null,
+  processedSeconds: 0,
+  durationSeconds: null,
+  queuePosition: null,
+  cancelRequested: false,
+};
+
+const CANCELLED: ApiError = { error_type: "JobCancelled", message: "Cancelled.", details: "" };
+
+function jobOf(status: UploadJobStatus): FileJob {
+  return {
+    stage: status.stage,
+    progress: status.progress,
+    processedSeconds: status.processed_seconds,
+    durationSeconds: status.duration_seconds,
+    queuePosition: status.queue_position,
+    cancelRequested: status.cancel_requested,
+  };
+}
+
+function settleJob(item: QueueItem, status: UploadJobStatus): QueueItem {
+  const settled = { ...item, jobId: status.job_id, job: jobOf(status) };
+  if (status.state === "done" && status.result) {
+    return { ...settled, status: "done", result: status.result, finishedAt: Date.now() };
+  }
+  return { ...settled, status: "error", error: status.error ?? MISSING_RESPONSE };
+}
 
 // Finished items leave the queue on their own; failed ones stay until dismissed or retried.
 const AUTO_CLEAR_DONE_MS = 12_000;
@@ -56,6 +100,7 @@ function settle(item: QueueItem, response: TranscriptBatchItem | undefined): Que
 const PERMANENT_ERRORS = new Set([
   "InvalidURLError",
   "UnsupportedMediaError",
+  "FileTooLargeError",
   "NoTranscriptError",
   "PrivateVideoError",
   "UnsupportedLanguageError",
@@ -113,19 +158,90 @@ export function useQueue() {
     [add, resolve],
   );
 
+  const patch = useCallback((id: string, change: (item: QueueItem) => QueueItem) => {
+    setItems((current) => current.map((item) => (item.id === id ? change(item) : item)));
+  }, []);
+
+  // Uploads still being sent, so Cancel can stop the request itself.
+  const uploads = useRef(new Map<string, AbortController>());
+
+  /** Sends one file and follows its job. `sent` settles once the upload request is over. */
+  const startFile = useCallback(
+    (item: QueueItem, file: File) => {
+      const controller = new AbortController();
+      uploads.current.set(item.id, controller);
+      let markSent: () => void = () => {};
+      const sent = new Promise<void>((resolve) => (markSent = resolve));
+
+      const done = (async (): Promise<QueueItem> => {
+        let settled: QueueItem;
+        try {
+          let status: UploadJobStatus;
+          try {
+            status = await createUploadJob(file, controller.signal);
+          } finally {
+            uploads.current.delete(item.id);
+            markSent();
+          }
+          const accepted = { ...item, jobId: status.job_id, job: jobOf(status) };
+          patch(item.id, () => accepted);
+          if (!isFinished(status)) {
+            status = await followUploadJob(status.job_id, (update) =>
+              patch(item.id, (current) => ({ ...current, job: jobOf(update) })),
+            );
+          }
+          settled = settleJob(accepted, status);
+        } catch (rawError) {
+          const error = controller.signal.aborted ? CANCELLED : normalizeApiError(rawError);
+          settled = { ...item, status: "error", error };
+        }
+        patch(item.id, () => settled);
+        return settled;
+      })();
+
+      return { sent, done };
+    },
+    [patch],
+  );
+
   const enqueueFiles = useCallback(
     async (files: File[]) => {
-      const fresh = files.map((file) => newItem(file.name, { kind: "file", file }));
+      const fresh = files.map((file) => ({ ...newItem(file.name, { kind: "file", file }), job: UPLOADING }));
       add(fresh);
-      // One file per request, one after another: the backend transcribes one at a time anyway,
-      // each row settles as soon as its file is done, and the request size cap stays about one file.
-      const settled: QueueItem[] = [];
+      // One file per request, one after another, so the request size cap stays about one file. The
+      // backend answers as soon as a file is stored; the transcription runs as a job meanwhile.
+      const followers: Promise<QueueItem>[] = [];
       for (const [index, item] of fresh.entries()) {
-        settled.push(...(await resolve([item], () => uploadTranscriptFiles([files[index]]), (responses) => responses[0])));
+        const { sent, done } = startFile(item, files[index]);
+        followers.push(done);
+        await sent;
       }
-      return settled;
+      return Promise.all(followers);
     },
-    [add, resolve],
+    [add, startFile],
+  );
+
+  const cancelItem = useCallback(
+    async (id: string) => {
+      const upload = uploads.current.get(id);
+      if (upload) {
+        upload.abort();
+        return;
+      }
+      const target = items.find((item) => item.id === id);
+      if (!target?.jobId || target.status !== "fetching") return;
+      const jobId = target.jobId;
+      patch(id, (item) => (item.job ? { ...item, job: { ...item.job, cancelRequested: true } } : item));
+      try {
+        await cancelUploadJob(jobId);
+      } catch (rawError) {
+        // 409: it finished first; the follower reports how. Anything else: let the user try again.
+        if (normalizeApiError(rawError).error_type !== "ConflictError") {
+          patch(id, (item) => (item.job ? { ...item, job: { ...item.job, cancelRequested: false } } : item));
+        }
+      }
+    },
+    [items, patch],
   );
 
   const removeItem = useCallback((id: string) => {
@@ -164,6 +280,7 @@ export function useQueue() {
     active: items.some((item) => item.status === "fetching"),
     enqueue,
     enqueueFiles,
+    cancelItem,
     removeItem,
     retryItem,
     clearDone,

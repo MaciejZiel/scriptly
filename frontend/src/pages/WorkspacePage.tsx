@@ -244,6 +244,7 @@ export function WorkspacePage() {
                   <div className="max-h-32 overflow-y-auto sm:max-h-48">
                     <QueueList
                       items={queue.items}
+                      onCancel={(id) => void queue.cancelItem(id)}
                       onDismiss={queue.removeItem}
                       onEdit={handleEdit}
                       onOpen={openTranscript}
