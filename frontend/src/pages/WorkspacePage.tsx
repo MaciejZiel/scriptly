@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronUp, Library, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Library, Moon, Plus, Settings, Sun, X } from "lucide-react";
 
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
@@ -11,13 +12,14 @@ import { DeleteDialog } from "@/components/workspace/DeleteDialog";
 import { EmptyState } from "@/components/workspace/EmptyState";
 import { LibraryRail } from "@/components/workspace/LibraryRail";
 import { QueueList } from "@/components/workspace/QueueList";
-import { ToolsPanel, type ToolsPanelProps, type ToolsTab } from "@/components/workspace/ToolsPanel";
+import { ToolsPanel, type ToolsPanelProps, TOOLS_TABS, type ToolsTab } from "@/components/workspace/ToolsPanel";
 import { TranscriptReader } from "@/components/workspace/TranscriptReader";
 import { useHistory } from "@/hooks/useHistory";
 import { finishedTranscripts, type QueueItem, useQueue } from "@/hooks/useQueue";
 import { useSettings } from "@/hooks/useSettings";
 import { useTranscript } from "@/hooks/useTranscript";
 import { apiBaseUrl, type ExportKind } from "@/lib/api";
+import { useTheme } from "@/lib/theme";
 import { BACKEND_UNREACHABLE, cn } from "@/lib/utils";
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -35,6 +37,7 @@ export function WorkspacePage() {
   const settings = useSettings();
   const transcript = useTranscript(history.selectedItem);
   const toast = useToast();
+  const theme = useTheme();
 
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -197,92 +200,133 @@ export function WorkspacePage() {
     onCopyText: (text) => void copyText(text),
   };
 
+  const readerLoading = selectedId !== null && selectedItem?.id !== selectedId;
+  const showDeck = !backendDown && (queue.items.length > 0 || history.error !== null);
+
+  function openTools(tab?: ToolsTab) {
+    if (tab) setToolsTab(tab);
+    setToolsOpen(true);
+  }
+
   return (
-    <div className="flex h-full">
-      <div className="hidden w-[280px] shrink-0 lg:block">{rail()}</div>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-14 shrink-0 items-center gap-2 border-b px-2 lg:hidden">
-          <Button onClick={() => setLibraryOpen(true)} variant="ghost">
-            <Library aria-hidden size={18} />
-            Library
-          </Button>
-          <span className="flex-1 text-center text-base font-bold tracking-tight">Scriptly</span>
-          <div className="flex w-[6.5rem] justify-end">
-            {selectedItem && !backendDown ? (
-              <Button
-                aria-controls="composer"
-                aria-expanded={!composerFolded}
-                className="sm:hidden"
-                onClick={() => (composerFolded ? focusComposer() : setComposerOpen(false))}
-                variant="ghost"
-              >
-                {composerFolded ? <Plus aria-hidden size={18} /> : <ChevronUp aria-hidden size={18} />}
-                Add
-              </Button>
-            ) : null}
-          </div>
-        </div>
-
-        {backendDown ? (
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <BackendDown apiUrl={apiBaseUrl()} onRetry={() => void handleRetryBackend()} retrying={retrying} />
-          </div>
-        ) : (
-          <div className="flex min-h-0 flex-1">
-            <div className="flex min-w-0 flex-1 flex-col">
-              <div
-                className={cn(
-                  "shrink-0 border-b bg-muted/60",
-                  composerFolded && queue.items.length === 0 && !history.error && "max-sm:hidden",
-                )}
-              >
-                <div className="mx-auto max-w-reader space-y-2 px-4 py-3 sm:px-8">
-                  <div className={cn(composerFolded && "max-sm:hidden")} id="composer">
-                    <Composer links={links} onLinksChange={setLinks} onSubmit={(urls, files) => void handleSubmit(urls, files)} />
-                  </div>
-                  <div className="max-h-32 overflow-y-auto sm:max-h-48">
-                    <QueueList
-                      items={queue.items}
-                      onCancel={(id) => void queue.cancelItem(id)}
-                      onDismiss={queue.removeItem}
-                      onEdit={handleEdit}
-                      onOpen={openTranscript}
-                      onRetry={(id) => void handleRetry(id)}
-                      refreshedIds={refreshedIds}
-                    />
-                  </div>
-                  <ErrorNote error={history.error} />
-                </div>
-              </div>
-
-              {selectedItem ? (
-                <TranscriptReader
-                  key={selectedItem.id}
-                  onCopy={() => void copyText(selectedItem.transcript_text)}
-                  onOpenExport={() => {
-                    setToolsTab("export");
-                    // On wide screens the panel is already visible; smaller ones open it as a sheet.
-                    if (!window.matchMedia("(min-width: 1280px)").matches) setToolsOpen(true);
-                  }}
-                  onOpenTools={() => setToolsOpen(true)}
-                  transcript={selectedItem}
-                />
-              ) : (
-                <div className="min-h-0 flex-1 overflow-y-auto">
-                  {items.length === 0 && !history.loading ? <EmptyState /> : null}
-                </div>
-              )}
-            </div>
-
-            {selectedItem ? (
-              <aside aria-label="Transcript tools" className="hidden w-[340px] shrink-0 border-l xl:flex">
-                <ToolsPanel key={selectedItem.id} transcript={selectedItem} {...toolsProps} />
-              </aside>
-            ) : null}
+    <div className="flex h-full flex-col">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 py-3 pl-4 pr-2 md:pl-[1.375rem] md:pr-4">
+        <span className="condensed mr-auto text-[1.5rem] font-extrabold leading-none tracking-[0.005em] [font-stretch:70%] lg:mr-6">
+          Scriptly
+        </span>
+        {backendDown ? null : (
+          <div
+            className={cn(
+              "order-last basis-full lg:order-none lg:flex-1 lg:basis-auto",
+              composerFolded && "max-lg:hidden",
+            )}
+            id="composer"
+          >
+            <Composer links={links} onLinksChange={setLinks} onSubmit={(urls, files) => void handleSubmit(urls, files)} />
           </div>
         )}
+        <div className="ml-auto flex items-center gap-0.5">
+          <Button aria-label="Library" className="lg:hidden" onClick={() => setLibraryOpen(true)} size="icon" variant="ghost">
+            <Library aria-hidden size={19} />
+          </Button>
+          {selectedItem && !backendDown ? (
+            <Button
+              aria-controls="composer"
+              aria-expanded={!composerFolded}
+              aria-label={composerFolded ? "Add links or files" : "Close the link box"}
+              className="lg:hidden"
+              onClick={() => (composerFolded ? focusComposer() : setComposerOpen(false))}
+              size="icon"
+              variant="ghost"
+            >
+              {composerFolded ? <Plus aria-hidden size={20} /> : <X aria-hidden size={20} />}
+            </Button>
+          ) : null}
+          <Button
+            aria-label={theme.dark ? "Switch to the light theme" : "Switch to the dark theme"}
+            className="max-sm:hidden"
+            onClick={() => theme.setPreference(theme.dark ? "light" : "dark")}
+            size="icon"
+            title={theme.dark ? "Light theme" : "Dark theme"}
+            variant="ghost"
+          >
+            {theme.dark ? <Sun aria-hidden size={18} /> : <Moon aria-hidden size={18} />}
+          </Button>
+          <Button asChild className="max-sm:hidden" size="icon" variant="ghost">
+            <Link aria-label="Settings" title="Settings" to="/settings">
+              <Settings aria-hidden size={18} />
+            </Link>
+          </Button>
+        </div>
+      </header>
+
+      {showDeck ? (
+        <section
+          aria-label="Upload queue"
+          className="max-h-[11.5rem] shrink-0 space-y-2 overflow-y-auto bg-muted py-2.5 pl-4 pr-2 md:pl-[1.375rem] md:pr-4"
+        >
+          <QueueList
+            items={queue.items}
+            onCancel={(id) => void queue.cancelItem(id)}
+            onDismiss={queue.removeItem}
+            onEdit={handleEdit}
+            onOpen={openTranscript}
+            onRetry={(id) => void handleRetry(id)}
+            refreshedIds={refreshedIds}
+          />
+          <ErrorNote className="max-w-3xl" error={history.error} />
+        </section>
+      ) : null}
+
+      <div className="flex min-h-0 flex-1">
+        <div className="hidden w-[18.5rem] shrink-0 lg:block">{rail()}</div>
+
+        <main className="flex min-w-0 flex-1 flex-col">
+          {backendDown ? (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <BackendDown apiUrl={apiBaseUrl()} onRetry={() => void handleRetryBackend()} retrying={retrying} />
+            </div>
+          ) : selectedItem ? (
+            <TranscriptReader
+              key={selectedItem.id}
+              loading={readerLoading}
+              onCopy={() => void copyText(selectedItem.transcript_text)}
+              onOpenExport={() => {
+                setToolsTab("export");
+                // On wide screens the panel is already visible; smaller ones open it as a sheet.
+                if (!window.matchMedia("(min-width: 1280px)").matches) setToolsOpen(true);
+              }}
+              onOpenTools={() => openTools()}
+              transcript={selectedItem}
+            />
+          ) : readerLoading || (history.loading && items.length === 0) ? (
+            <ReaderSkeleton />
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto">{items.length === 0 ? <EmptyState /> : null}</div>
+          )}
+        </main>
+
+        {selectedItem && !backendDown ? (
+          <aside aria-label="Transcript tools" className="hidden w-[21.25rem] shrink-0 xl:flex">
+            <ToolsPanel key={selectedItem.id} transcript={selectedItem} {...toolsProps} />
+          </aside>
+        ) : null}
       </div>
+
+      {selectedItem && !backendDown ? (
+        <nav aria-label="Transcript tools" className="flex shrink-0 justify-around bg-muted px-2 py-1.5 md:hidden">
+          {TOOLS_TABS.map(({ id, label }) => (
+            <button
+              className="h-11 rounded px-2.5 text-sm font-semibold text-muted-foreground transition-colors duration-150 active:bg-secondary"
+              key={id}
+              onClick={() => openTools(id)}
+              type="button"
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      ) : null}
 
       <Sheet label="Library" onClose={() => setLibraryOpen(false)} open={libraryOpen} side="left">
         {rail(() => setLibraryOpen(false))}
@@ -293,6 +337,29 @@ export function WorkspacePage() {
         ) : null}
       </Sheet>
       <DeleteDialog onCancel={() => setDeleteId(null)} onConfirm={() => void confirmDelete()} title={deleteTarget?.title ?? null} />
+    </div>
+  );
+}
+
+/** The shape of a transcript while the first one loads: blank strip, a title, a few paragraphs. */
+function ReaderSkeleton() {
+  return (
+    <div aria-label="Loading the transcript" className="grid min-h-0 flex-1 grid-cols-[2.75rem_minmax(0,1fr)] md:grid-cols-[5.5rem_minmax(0,1fr)]" role="status">
+      <div className="flex justify-center py-5 md:pl-10">
+        <div className="w-1.5 rounded-full bg-foreground/10 md:w-2" />
+      </div>
+      <div className="max-w-reader space-y-4 pl-1 pr-4 pt-7 md:pl-2 md:pr-10">
+        <div className="h-3.5 w-40 rounded-sm bg-muted" />
+        <div className="h-8 w-3/4 rounded-sm bg-muted" />
+        <div className="h-3.5 w-56 rounded-sm bg-muted" />
+        {[92, 84, 96, 70].map((width, index) => (
+          <div className="space-y-2.5 pt-5 md:pl-[4.5rem]" key={index}>
+            <div className="h-3.5 rounded-sm bg-muted" style={{ width: `${width}%` }} />
+            <div className="h-3.5 rounded-sm bg-muted" style={{ width: `${width - 8}%` }} />
+            <div className="h-3.5 w-1/2 rounded-sm bg-muted" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

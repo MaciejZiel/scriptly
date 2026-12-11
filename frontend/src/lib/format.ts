@@ -25,12 +25,17 @@ export function formatCount(n: number) {
   return new Intl.NumberFormat("en-GB").format(n);
 }
 
-/** Human length for the facts line: "48 min", "1 h 12 min", "40 s". */
-export function formatLength(seconds: number | null) {
-  if (seconds == null) return null;
-  if (seconds < 59.5) return `${Math.round(seconds)} s`;
-  const minutes = Math.round(seconds / 60);
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h > 0 ? `${h} h ${m} min` : `${m} min`;
+export type SummaryBlock = { kind: "point" | "text"; text: string };
+
+/** Gemini answers in Markdown bullets; shown as a list, with the ** emphasis markers dropped. */
+export function summaryBlocks(summary: string): SummaryBlock[] {
+  return summary
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const bullet = /^(?:[-*•]|\d+[.)])\s+/.exec(line);
+      const text = (bullet ? line.slice(bullet[0].length) : line).replace(/\*\*(.+?)\*\*/g, "$1");
+      return { kind: bullet ? "point" : "text", text };
+    });
 }

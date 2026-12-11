@@ -2,7 +2,6 @@ import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, Settings, Trash2, X } from "lucide-react";
 
-import { Thumbnail } from "@/components/Thumbnail";
 import { formatShortDate } from "@/lib/format";
 import { formatTimecode } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
@@ -69,34 +68,34 @@ export function LibraryRail({
   const searching = search.trim().length > 0;
 
   return (
-    <nav aria-label="Library" className={cn("on-rail flex h-full flex-col bg-rail text-rail-foreground", className)}>
-      <div className="flex h-14 shrink-0 items-center gap-2 pl-4 pr-2">
-        <span className="flex-1 text-base font-bold tracking-tight">Scriptly</span>
-        <Link
-          className="flex h-10 items-center sm:h-9 gap-2 rounded px-2.5 text-sm text-rail-muted hover:bg-rail-hover hover:text-rail-foreground"
-          to="/settings"
-        >
-          <Settings aria-hidden size={16} />
-          Settings
-        </Link>
-        {onClose ? (
+    <nav aria-label="Library" className={cn("flex h-full flex-col bg-background", className)}>
+      {onClose ? (
+        <div className="flex h-14 shrink-0 items-center gap-1 pl-5 pr-2">
+          <span className="condensed flex-1 text-title font-bold">Library</span>
+          <Link
+            className="flex h-10 items-center gap-2 rounded px-3 text-sm font-semibold text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
+            to="/settings"
+          >
+            <Settings aria-hidden size={16} />
+            Settings
+          </Link>
           <button
             aria-label="Close library"
-            className="flex h-10 w-10 items-center sm:h-9 sm:w-9 justify-center rounded text-rail-muted hover:bg-rail-hover hover:text-rail-foreground"
+            className="flex h-10 w-10 items-center justify-center rounded text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
             onClick={onClose}
             type="button"
           >
-            <X size={18} />
+            <X aria-hidden size={18} />
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
-      <div className="px-3 pb-3">
-        <label className="relative block">
+      <div className={cn("px-3.5 pb-1.5 pl-[1.125rem]", !onClose && "pt-[1.125rem]")}>
+        <label className="flex h-10 items-center gap-2.5 rounded bg-muted px-3 text-faint focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
+          <Search aria-hidden className="shrink-0" size={16} />
           <span className="sr-only">Search library</span>
-          <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-rail-muted" size={15} />
           <input
-            className="h-10 w-full sm:h-9 rounded border border-rail-muted/60 bg-transparent pl-9 pr-3 text-sm text-rail-foreground placeholder:text-rail-muted"
+            className="h-full min-w-0 flex-1 bg-transparent text-ui text-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Search titles, channels, labels"
             type="search"
@@ -105,65 +104,56 @@ export function LibraryRail({
         </label>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:oklch(var(--rail-line))_transparent]">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4 pl-3 pr-2 pt-1.5">
         {unavailable ? (
-          <p className="px-4 py-3 text-sm text-rail-muted">The library loads once the backend is running.</p>
+          <p className="px-2.5 py-3 text-sm text-muted-foreground">The library loads once the backend is running.</p>
+        ) : loading && items.length === 0 ? (
+          <LibrarySkeleton />
         ) : !loading && items.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-rail-muted">
-            {searching ? `Nothing matches “${search.trim()}”.` : "Transcripts you fetch are listed here."}
+          <p className="px-2.5 py-3 text-sm text-muted-foreground">
+            {searching ? `Nothing matches “${search.trim()}”.` : "Transcripts you fetch are listed here, newest first."}
           </p>
         ) : null}
 
-        <ul aria-label="Transcripts" className="pb-3" onKeyDown={handleKeyDown} ref={listRef}>
+        <ul aria-label="Transcripts" className="space-y-0.5" onKeyDown={handleKeyDown} ref={listRef}>
           {items.map((item) => {
             const selected = item.id === selectedId;
             return (
               <li
                 className={cn(
-                  "group relative flex items-start gap-3 py-2 pl-4 pr-2 hover:bg-rail-hover",
-                  selected && "bg-rail-hover",
+                  "group relative flex items-start rounded transition-colors duration-150",
+                  selected ? "bg-secondary" : "hover:bg-muted",
                 )}
                 data-id={item.id}
                 key={item.id}
               >
-                {selected ? <span aria-hidden className="absolute inset-y-2 left-0 w-1 rounded-r bg-caption" /> : null}
-                <Thumbnail
-                  className="mt-0.5 h-[34px] w-[60px] bg-rail-line text-rail-muted"
-                  hasThumbnail={item.has_thumbnail}
-                  id={item.id}
-                  sourceType={item.source_type}
-                />
                 <button
                   aria-current={selected ? "true" : undefined}
                   aria-keyshortcuts="Delete"
-                  className="min-w-0 flex-1 text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-caption"
+                  className="min-w-0 flex-1 rounded px-2.5 pb-[0.6875rem] pt-2.5 text-left after:absolute after:inset-0 after:rounded focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
                   data-open
                   onClick={() => onSelect(item.id)}
                   onFocus={() => setFocusedId(item.id)}
                   tabIndex={item.id === tabStopId ? 0 : -1}
                   type="button"
                 >
-                  <span className="line-clamp-2 text-sm leading-snug" title={item.title}>
+                  <span className={cn("line-clamp-2 text-ui leading-[1.32]", selected ? "font-bold" : "font-medium")} title={item.title}>
                     {item.title}
                   </span>
-                  <span className="mt-0.5 flex min-w-0 items-baseline gap-1.5 whitespace-nowrap text-meta text-rail-muted">
-                    {item.duration != null ? (
-                      <span className="font-mono tabular-nums">{formatTimecode(item.duration)}</span>
-                    ) : null}
+                  <span className="mt-1 flex min-w-0 items-baseline gap-2.5 whitespace-nowrap text-meta text-muted-foreground">
+                    {item.duration != null ? <span className="num text-xs">{formatTimecode(item.duration)}</span> : null}
                     <span>{formatShortDate(item.created_at)}</span>
-                    {item.label ? (
-                      <span className="truncate rounded-sm bg-rail-line px-1 text-rail-foreground">{item.label}</span>
-                    ) : null}
+                    {item.label ? <span className="truncate">{item.label}</span> : null}
                   </span>
                 </button>
                 <button
                   aria-label={`Delete “${item.title}”`}
                   tabIndex={-1}
-                  className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded text-rail-muted opacity-0 sm:h-8 sm:w-8 hover:bg-rail-line hover:text-rail-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                  className="relative z-10 mr-1 mt-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 sm:h-8 sm:w-8 [@media(hover:none)]:opacity-100"
                   onClick={() => onDelete(item.id)}
                   type="button"
                 >
-                  <Trash2 size={15} />
+                  <Trash2 aria-hidden size={15} />
                 </button>
               </li>
             );
@@ -171,12 +161,26 @@ export function LibraryRail({
         </ul>
       </div>
 
-      {unavailable ? null : (
-        <p className="shrink-0 border-t border-rail-line px-4 py-3 text-meta text-rail-muted">
+      {unavailable || items.length === 0 ? null : (
+        <p className="shrink-0 px-[1.125rem] pb-4 pt-3 text-meta text-muted-foreground">
           {items.length === 1 ? "1 transcript" : `${items.length} transcripts`}
-          {searching ? " found" : ", saved on this computer"}
+          {searching ? " found" : " on this computer"}
         </p>
       )}
     </nav>
+  );
+}
+
+/** Placeholder rows in the shape of the list while it loads; static, no shimmer. */
+function LibrarySkeleton() {
+  return (
+    <div aria-label="Loading the library" className="space-y-0.5" role="status">
+      {[78, 62, 88, 54, 70].map((width, index) => (
+        <div className="px-2.5 pb-3 pt-2.5" key={index}>
+          <div className="h-3.5 rounded-sm bg-muted" style={{ width: `${width}%` }} />
+          <div className="mt-2 h-3 w-24 rounded-sm bg-muted" />
+        </div>
+      ))}
+    </div>
   );
 }

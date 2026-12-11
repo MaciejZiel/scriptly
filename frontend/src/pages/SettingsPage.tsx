@@ -50,33 +50,33 @@ export function SettingsPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-2xl px-4 pb-16 pt-6 sm:px-8 sm:pt-10">
+      <div className="max-w-2xl px-4 pb-16 pt-4 sm:px-10 sm:pt-6">
         <Link
-          className="-ml-2 inline-flex h-9 items-center gap-2 rounded px-2 text-sm text-muted-foreground hover:text-foreground"
+          className="-ml-3 inline-flex h-10 items-center gap-2 rounded px-3 text-sm font-semibold text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
           to="/"
         >
           <ArrowLeft aria-hidden size={16} />
           Back to transcripts
         </Link>
-        <h1 className="mt-4 text-2xl font-semibold">Settings</h1>
+        <h1 className="condensed mt-5 text-[1.9rem] font-bold leading-[1.06] sm:text-doc">Settings</h1>
 
         <ErrorNote className="mt-6" error={error} />
 
-        <section aria-labelledby="gemini-heading" className="mt-8 border-t pt-6">
-          <h2 className="text-lg font-semibold" id="gemini-heading">
+        <section aria-labelledby="gemini-heading" className="mt-10">
+          <h2 className="condensed text-title font-bold" id="gemini-heading">
             Gemini API key
           </h2>
-          <p className="mt-1 max-w-prose text-base text-muted-foreground">
+          <p className="mt-2 max-w-[60ch] text-ui text-muted-foreground">
             Summaries are written by Google Gemini (gemini-2.5-flash-lite) with your own key. You can create one for free
             in Google AI Studio. Without a key everything else still works.
           </p>
 
-          <p className="mt-4 text-sm">
+          <p className="mt-5 text-ui">
             {loading ? (
               "Checking…"
             ) : savedKey ? (
               <>
-                A key is saved: <span className="font-mono">{savedKey}</span>
+                A key is saved: <span className="num text-[0.8125rem]">{savedKey}</span>
               </>
             ) : (
               "No key saved."
@@ -90,7 +90,7 @@ export function SettingsPage() {
               </label>
               <Input
                 autoComplete="off"
-                className="pr-10 font-mono placeholder:font-sans"
+                className="pr-11"
                 id="gemini-key"
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder={savedKey ? "Paste a new key to replace it" : "Paste your key"}
@@ -100,7 +100,7 @@ export function SettingsPage() {
               />
               <button
                 aria-label={reveal ? "Hide key" : "Show key"}
-                className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors duration-150 hover:text-foreground"
                 onClick={() => setReveal((value) => !value)}
                 type="button"
               >
@@ -116,23 +116,24 @@ export function SettingsPage() {
               </Button>
             ) : null}
           </form>
-          <p className="mt-3 max-w-prose text-sm text-muted-foreground">
+          <p className="mt-3 max-w-[60ch] text-meta text-muted-foreground">
             The key is stored as plain text in Scriptly's local SQLite file and only sent to Google with summary
             requests. Anyone who can read that file can read the key.
           </p>
         </section>
 
-        <section aria-labelledby="theme-heading" className="mt-8 border-t pt-6">
-          <h2 className="text-lg font-semibold" id="theme-heading">
+        <section aria-labelledby="theme-heading" className="mt-12">
+          <h2 className="condensed text-title font-bold" id="theme-heading">
             Appearance
           </h2>
-          <div aria-labelledby="theme-heading" className="mt-3 inline-flex rounded border p-0.5" role="radiogroup">
+          <p className="mt-2 max-w-[60ch] text-ui text-muted-foreground">Dark is the default. The moon and sun button at the top switches too.</p>
+          <div aria-labelledby="theme-heading" className="mt-4 inline-flex rounded-[9px] bg-muted p-[3px]" role="radiogroup">
             {THEMES.map(({ id, label }) => (
               <button
                 aria-checked={preference === id}
                 className={cn(
-                  "h-8 rounded-sm px-3 text-sm text-muted-foreground hover:text-foreground",
-                  preference === id && "bg-muted font-medium text-foreground",
+                  "h-9 rounded-[7px] px-3.5 text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground",
+                  preference === id && "bg-background font-semibold text-foreground shadow-lift dark:bg-secondary",
                 )}
                 key={id}
                 onClick={() => setPreference(id)}
@@ -145,11 +146,11 @@ export function SettingsPage() {
           </div>
         </section>
 
-        <section aria-labelledby="data-heading" className="mt-8 border-t pt-6">
-          <h2 className="text-lg font-semibold" id="data-heading">
+        <section aria-labelledby="data-heading" className="mt-12">
+          <h2 className="condensed text-title font-bold" id="data-heading">
             Where your data is
           </h2>
-          <p className="mt-1 max-w-prose text-base text-muted-foreground">
+          <p className="mt-2 max-w-[60ch] text-ui text-muted-foreground">
             Transcripts, notes, labels and summaries are kept in a SQLite file next to the backend (or in the app data
             folder in the desktop build). There is no account and no sync. Deleting a transcript removes it from that
             file.

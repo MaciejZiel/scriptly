@@ -1,8 +1,11 @@
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Copy, Download, ExternalLink, PanelRight, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileAudio2, FileVideo, PanelRight, Search, Youtube } from "lucide-react";
 
+import { Thumbnail } from "@/components/Thumbnail";
 import { Button } from "@/components/ui/button";
-import { countWords, formatCount, formatDate, formatLength, sourceName } from "@/lib/format";
+import { TapeSpine } from "@/components/workspace/TapeSpine";
+import { countWords, formatCount, formatDate, sourceName } from "@/lib/format";
+import { matchTimes, speechRate } from "@/lib/speechRate";
 import { buildParagraphs, formatTimecode, youtubeTimeUrl } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
 import type { TranscriptRecord, TranscriptSegment } from "@/types";
@@ -38,21 +41,33 @@ function joinText(segments: TranscriptSegment[]) {
   return segments.map((segment) => segment.text.trim()).join(" ");
 }
 
+function SourceIcon({ sourceType }: { sourceType: string }) {
+  const Icon = sourceType === "audio" ? FileAudio2 : sourceType === "video" ? FileVideo : Youtube;
+  return <Icon aria-hidden className="shrink-0" size={16} />;
+}
+
 type TranscriptReaderProps = {
   transcript: TranscriptRecord;
+  /** Another transcript was picked and is on its way; this one stays readable but dimmed. */
+  loading?: boolean;
   onCopy: () => void;
   onOpenExport: () => void;
   onOpenTools?: () => void;
 };
 
-export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools }: TranscriptReaderProps) {
+export function TranscriptReader({ transcript, loading = false, onCopy, onOpenExport, onOpenTools }: TranscriptReaderProps) {
   const [view, setView] = useState<View>("paragraphs");
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState(0);
+  // Phones keep the find field folded behind an icon until it is wanted.
+  const [findOpen, setFindOpen] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const findRef = useRef<HTMLInputElement>(null);
 
   const segments = transcript.transcript_json;
   const paragraphs = useMemo(() => buildParagraphs(segments), [segments]);
+  const rate = useMemo(() => speechRate(segments, transcript.duration), [segments, transcript.duration]);
   // Paragraph views search the joined text, so a phrase split across two caption lines is found.
   const blocks = useMemo(
     () =>
@@ -61,12 +76,14 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
         : paragraphs.map((paragraph) => ({ start: paragraph[0].start, text: joinText(paragraph) })),
     [view, segments, paragraphs],
   );
+  const starts = useMemo(() => blocks.map((block) => block.start), [blocks]);
   const needle = query.trim();
   const searching = needle.length > 0;
   const parts = useMemo(() => blocks.map((block) => splitMatches(block.text, needle)), [blocks, needle]);
   const matchCount = parts.reduce((total, split) => total + (split.length - 1) / 2, 0);
   // Clamped, because a refetch can change the captions under an open search.
   const active = Math.min(current, Math.max(matchCount - 1, 0));
+  const hits = useMemo(() => (rate ? matchTimes(starts, parts, rate.total) : []), [rate, starts, parts]);
 
   useEffect(() => setCurrent(0), [needle, view]);
 
@@ -78,27 +95,32 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
   function step(by: number) {
     if (matchCount > 0) setCurrent((active + by + matchCount) % matchCount);
   }
-  const isYouTube = transcript.source_type === "youtube" && Boolean(transcript.video_id);
 
-  const facts = [
-    formatLength(transcript.duration),
-    `${formatCount(countWords(transcript.transcript_text))} words`,
-    languageName(transcript.language),
-    transcript.video_published_at ? `published ${formatDate(transcript.video_published_at)}` : null,
-  ].filter(Boolean);
+  function toggleFind() {
+    if (findOpen) {
+      setFindOpen(false);
+      setQuery("");
+      return;
+    }
+    setFindOpen(true);
+    requestAnimationFrame(() => findRef.current?.focus());
+  }
+
+  const isYouTube = transcript.source_type === "youtube" && Boolean(transcript.video_id);
+  const words = countWords(transcript.transcript_text);
+  const origin = transcript.original_filename || transcript.channel;
 
   function timecode(seconds: number) {
     const label = formatTimecode(seconds);
     const className = cn(
-      "select-none pt-[0.2rem] font-mono text-meta tabular-nums text-muted-foreground",
-      // Paragraph view on phones puts the time above the text, so the text keeps the full width.
-      view === "paragraphs" ? "justify-self-start sm:justify-self-end" : "text-right",
+      "num select-none text-xs text-faint group-data-[here]:font-semibold group-data-[here]:text-signal",
+      view === "lines" && "text-right",
     );
     if (!isYouTube) return <span className={className}>{label}</span>;
     return (
       <a
         aria-label={`Open the video at ${label}`}
-        className={cn(className, "rounded-sm hover:text-foreground hover:underline")}
+        className={cn(className, "self-start rounded-sm hover:text-foreground hover:underline")}
         href={youtubeTimeUrl(transcript.video_id, seconds)}
         rel="noreferrer"
         target="_blank"
@@ -122,10 +144,12 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
     return (
       <div
         className={cn(
-          "grid gap-x-4",
-          view === "lines" ? "grid-cols-[3.5rem_1fr] py-0.5 sm:grid-cols-[4.5rem_1fr]" : "pb-5",
-          view === "paragraphs" && "sm:grid-cols-[4.5rem_1fr]",
+          "group grid items-baseline",
+          view === "lines" && "grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3 py-[0.1rem] sm:grid-cols-[4.5rem_minmax(0,66ch)] sm:gap-x-0",
+          view === "paragraphs" && "mb-[1.15em] sm:grid-cols-[4.5rem_minmax(0,66ch)]",
+          view === "plain" && "mb-[1.15em] max-w-[66ch]",
         )}
+        data-block={blockIndex}
         key={`${block.start}-${blockIndex}`}
       >
         {view === "plain" ? null : timecode(block.start)}
@@ -135,111 +159,157 @@ export function TranscriptReader({ transcript, onCopy, onOpenExport, onOpenTools
   });
 
   return (
-    <article className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <header className="mx-auto max-w-reader px-4 pb-4 pt-6 sm:px-8 sm:pt-8">
-          <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-            <span>{sourceName(transcript.source_type)}</span>
-            {transcript.original_filename || transcript.channel ? <span aria-hidden>·</span> : null}
-            <span className="truncate">{transcript.original_filename || transcript.channel}</span>
-            {isYouTube ? <span aria-hidden>·</span> : null}
-            {isYouTube ? (
-              <a
-                className="inline-flex items-center gap-1 rounded-sm underline-offset-2 hover:text-foreground hover:underline"
-                href={youtubeTimeUrl(transcript.video_id, 0)}
-                rel="noreferrer"
-                target="_blank"
-              >
-                Watch
-                <ExternalLink aria-hidden size={13} />
-              </a>
-            ) : null}
-          </p>
-          <h1 className="mt-1 text-xl font-semibold leading-snug sm:text-2xl">{transcript.title}</h1>
-          <p className="mt-2 text-meta text-muted-foreground">{facts.join(" · ")}</p>
-        </header>
+    <article
+      aria-busy={loading || undefined}
+      className={cn(
+        "grid min-h-0 flex-1 transition-opacity duration-200 ease-out",
+        rate ? "grid-cols-[2.75rem_minmax(0,1fr)] md:grid-cols-[5.5rem_minmax(0,1fr)]" : "grid-cols-1",
+        loading && "opacity-60",
+      )}
+    >
+      {rate ? (
+        <TapeSpine
+          bodyRef={bodyRef}
+          currentHit={searching ? active : -1}
+          hits={hits}
+          layoutKey={`${view}|${needle}`}
+          rate={rate}
+          scrollRef={scrollRef}
+          starts={starts}
+        />
+      ) : null}
 
-        <div className="sticky top-0 z-10 border-y bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
-          <div className="mx-auto flex max-w-reader flex-wrap items-center gap-1.5 px-4 py-2 sm:gap-2 sm:px-8">
-            <div aria-label="Layout" className="flex rounded border p-0.5" role="group">
-              {VIEWS.map(({ id, label }) => (
-                <button
-                  aria-pressed={view === id}
-                  className={cn(
-                    "h-10 rounded-sm px-2 text-sm text-muted-foreground hover:text-foreground sm:h-8 sm:px-2.5",
-                    view === id && "bg-muted font-medium text-foreground",
-                  )}
-                  key={id}
-                  onClick={() => setView(id)}
-                  type="button"
-                >
-                  {label}
-                </button>
-              ))}
+      <div className="min-h-0 overflow-y-auto" ref={scrollRef}>
+        <div className={cn("max-w-reader pr-3.5 md:pr-10", rate ? "pl-2 md:pl-2" : "pl-4 md:pl-10")}>
+          <header className="flex items-start gap-5 pb-2 pt-5 md:pt-7">
+            <div className="min-w-0 flex-1">
+              <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                <SourceIcon sourceType={transcript.source_type} />
+                <span className="shrink-0">{sourceName(transcript.source_type)}</span>
+                {origin ? <span className="truncate">{origin}</span> : null}
+                {isYouTube ? (
+                  <a
+                    className="inline-flex shrink-0 items-center gap-1 rounded-sm underline-offset-2 hover:text-foreground hover:underline"
+                    href={youtubeTimeUrl(transcript.video_id, 0)}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    Watch
+                    <ExternalLink aria-hidden size={13} />
+                  </a>
+                ) : null}
+              </p>
+              <h1 className="condensed mb-2.5 mt-2 text-[1.9rem] font-bold leading-[1.06] tracking-[-0.01em] md:text-doc">
+                {transcript.title}
+              </h1>
+              <p className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 text-sm text-muted-foreground">
+                {transcript.duration != null ? <span className="num text-[0.8rem]">{formatTimecode(transcript.duration)}</span> : null}
+                <span>{formatCount(words)} words</span>
+                <span>{languageName(transcript.language)}</span>
+                {transcript.label ? <span>label: {transcript.label}</span> : null}
+                {transcript.video_published_at ? <span>published {formatDate(transcript.video_published_at)}</span> : null}
+              </p>
             </div>
+            {isYouTube && transcript.has_thumbnail ? (
+              <Thumbnail
+                className="mt-1 hidden aspect-video w-32 rounded sm:block"
+                hasThumbnail
+                id={transcript.id}
+                sourceType={transcript.source_type}
+              />
+            ) : null}
+          </header>
 
-            <div className="order-last flex w-full items-center gap-0.5 sm:order-none sm:w-auto sm:flex-1">
-              <label className="relative min-w-0 flex-1">
-                <span className="sr-only">Search in transcript</span>
-                <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
-                <input
-                  className="h-10 w-full rounded border border-input bg-background pl-9 pr-24 text-sm placeholder:text-muted-foreground sm:h-9"
-                  onChange={(event) => setQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") setQuery("");
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      step(event.shiftKey ? -1 : 1);
-                    }
-                  }}
-                  placeholder="Find in transcript"
-                  type="search"
-                  value={query}
-                />
-                <span
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-meta tabular-nums text-muted-foreground"
-                  role="status"
-                >
+          <div className="sticky top-0 z-10 bg-background pb-3 pt-3 md:pt-4" data-reader-toolbar="">
+            <div className="flex flex-wrap items-center gap-1 md:flex-nowrap md:gap-2">
+              <div aria-label="Layout" className="flex shrink-0 rounded-[9px] bg-muted p-[3px]" role="group">
+                {VIEWS.map(({ id, label }) => (
+                  <button
+                    aria-pressed={view === id}
+                    className={cn(
+                      "h-9 whitespace-nowrap rounded-[7px] px-[0.45rem] text-[0.8125rem] text-muted-foreground transition-colors duration-150 hover:text-foreground sm:h-8 sm:px-3 sm:text-sm",
+                      view === id && "bg-background font-semibold text-foreground shadow-lift dark:bg-secondary",
+                    )}
+                    key={id}
+                    onClick={() => setView(id)}
+                    type="button"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                className={cn(
+                  "min-w-0 flex-1 items-center gap-1 rounded-[9px] bg-muted pl-3 pr-1 text-faint focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring",
+                  findOpen || searching ? "max-sm:order-last max-sm:mt-1 max-sm:flex max-sm:basis-full" : "max-sm:hidden",
+                  "sm:flex",
+                )}
+              >
+                <Search aria-hidden className="shrink-0" size={16} />
+                <label className="min-w-0 flex-1">
+                  <span className="sr-only">Search in transcript</span>
+                  <input
+                    className="h-10 w-full bg-transparent px-1.5 text-ui text-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
+                    onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setQuery("");
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        step(event.shiftKey ? -1 : 1);
+                      }
+                    }}
+                    placeholder="Find in transcript"
+                    ref={findRef}
+                    type="search"
+                    value={query}
+                  />
+                </label>
+                <span className="num shrink-0 whitespace-nowrap px-1 text-xs text-muted-foreground" role="status">
                   {searching ? (matchCount === 0 ? "No matches" : `${active + 1} of ${matchCount}`) : ""}
                 </span>
-              </label>
-              {searching ? (
-                <>
-                  <Button aria-label="Previous match" disabled={matchCount === 0} onClick={() => step(-1)} size="icon" variant="ghost">
-                    <ChevronUp aria-hidden size={16} />
-                  </Button>
-                  <Button aria-label="Next match" disabled={matchCount === 0} onClick={() => step(1)} size="icon" variant="ghost">
-                    <ChevronDown aria-hidden size={16} />
-                  </Button>
-                </>
-              ) : null}
-            </div>
+                {searching ? (
+                  <>
+                    <Button aria-label="Previous match" className="h-8 w-8 sm:h-8 sm:w-8" disabled={matchCount === 0} onClick={() => step(-1)} size="icon" variant="ghost">
+                      <ChevronUp aria-hidden size={16} />
+                    </Button>
+                    <Button aria-label="Next match" className="h-8 w-8 sm:h-8 sm:w-8" disabled={matchCount === 0} onClick={() => step(1)} size="icon" variant="ghost">
+                      <ChevronDown aria-hidden size={16} />
+                    </Button>
+                  </>
+                ) : null}
+              </div>
 
-            <div className="ml-auto flex gap-1 sm:ml-0">
-              <Button aria-label="Copy transcript" className="max-sm:w-10 max-sm:px-0" onClick={onCopy} size="sm" variant="ghost">
-                <Copy aria-hidden size={15} />
-                <span className="hidden sm:inline">Copy</span>
-              </Button>
-              <Button aria-label="Export transcript" className="max-sm:w-10 max-sm:px-0" onClick={onOpenExport} size="sm" variant="ghost">
-                <Download aria-hidden size={15} />
-                <span className="hidden sm:inline">Export</span>
-              </Button>
-              {onOpenTools ? (
-                <Button aria-label="Tools" className="max-sm:w-10 max-sm:px-0 xl:hidden" onClick={onOpenTools} size="sm" variant="outline">
-                  <PanelRight aria-hidden size={15} />
-                  <span className="hidden sm:inline">Tools</span>
+              <div className="ml-auto flex shrink-0 sm:ml-0 sm:gap-0.5 [&>button]:max-sm:w-9">
+                <Button
+                  aria-expanded={findOpen || searching}
+                  aria-label={findOpen || searching ? "Close search" : "Find in transcript"}
+                  className="sm:hidden"
+                  onClick={toggleFind}
+                  size="icon"
+                  variant="ghost"
+                >
+                  <Search aria-hidden size={18} />
                 </Button>
-              ) : null}
+                <Button aria-label="Copy transcript" onClick={onCopy} size="icon" title="Copy transcript" variant="ghost">
+                  <Copy aria-hidden size={18} />
+                </Button>
+                <Button aria-label="Export transcript" onClick={onOpenExport} size="icon" title="Export" variant="ghost">
+                  <Download aria-hidden size={18} />
+                </Button>
+                {onOpenTools ? (
+                  <Button className="hidden md:inline-flex xl:hidden" onClick={onOpenTools} size="sm" variant="outline">
+                    <PanelRight aria-hidden size={16} />
+                    Tools
+                  </Button>
+                ) : null}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="mx-auto max-w-reader px-4 pb-16 pt-6 text-read sm:px-8" ref={bodyRef}>
-          {segments.length === 0 ? (
-            <p className="text-base text-muted-foreground">This transcript is empty.</p>
-          ) : (
-            body
-          )}
+          <div className="pb-[45vh] pt-3 text-read max-sm:text-[1.03rem]" ref={bodyRef}>
+            {segments.length === 0 ? <p className="text-muted-foreground">This transcript is empty.</p> : body}
+          </div>
         </div>
       </div>
     </article>

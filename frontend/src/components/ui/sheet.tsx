@@ -22,14 +22,14 @@ export function Sheet({ open, onClose, label, side, className, children }: Sheet
 
   return createPortal(
     <div className="fixed inset-0 z-50">
-      <div aria-hidden className="absolute inset-0 bg-black/40 animate-in fade-in-0" onClick={onClose} />
+      <div aria-hidden className="absolute inset-0 bg-[var(--overlay)] duration-200 ease-out animate-in fade-in-0" onClick={onClose} />
       <div
         aria-label={label}
         aria-modal="true"
         className={cn(
-          "absolute flex flex-col overflow-hidden shadow-xl focus:outline-none",
-          side === "left" && "inset-y-0 left-0 w-[min(88vw,320px)] animate-in slide-in-from-left",
-          side === "bottom" && "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-lg bg-background animate-in slide-in-from-bottom",
+          "absolute flex flex-col overflow-hidden shadow-lift duration-200 ease-out animate-in focus:outline-none",
+          side === "left" && "inset-y-0 left-0 w-[min(88vw,340px)] bg-background slide-in-from-left",
+          side === "bottom" && "inset-x-0 bottom-0 h-[78dvh] rounded-t-lg bg-muted slide-in-from-bottom",
           className,
         )}
         ref={panelRef}

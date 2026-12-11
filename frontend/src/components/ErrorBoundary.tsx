@@ -37,19 +37,19 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.error) {
       return (
         <div className="mx-auto flex h-full max-w-lg flex-col justify-center px-6" role="alert">
-          <h1 className="text-xl font-semibold">Something in the page broke</h1>
-          <p className="mt-2 text-base text-muted-foreground">
+          <h1 className="condensed text-[1.9rem] font-bold leading-[1.06]">Something in the page broke</h1>
+          <p className="mt-3 text-read text-muted-foreground">
             Your transcripts are fine; they are stored by the backend. Reload to start the page again. The error is also
             in the browser console.
           </p>
           {this.state.error.message ? (
-            <pre className="mt-4 overflow-x-auto whitespace-pre-wrap rounded bg-muted px-3 py-2 font-mono text-sm text-muted-foreground">
+            <pre className="num mt-4 overflow-x-auto whitespace-pre-wrap rounded bg-muted px-4 py-3 text-[0.8125rem] text-muted-foreground">
               {this.state.error.message}
             </pre>
           ) : null}
-          <div className="mt-5 flex gap-2">
+          <div className="mt-6 flex gap-2">
             <Button onClick={this.handleReload}>
-              <RefreshCcw aria-hidden size={15} />
+              <RefreshCcw aria-hidden size={16} />
               Reload
             </Button>
             <Button onClick={this.handleReset} variant="ghost">

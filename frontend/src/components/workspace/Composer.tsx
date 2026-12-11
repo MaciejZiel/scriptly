@@ -1,5 +1,5 @@
 import { DragEvent, useRef, useState } from "react";
-import { FileAudio2, Film, Paperclip, X } from "lucide-react";
+import { FileAudio2, FileVideo, Link2, Paperclip, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { parseLinks } from "@/lib/transcript";
@@ -21,9 +21,10 @@ type ComposerProps = {
   onLinksChange: (links: string) => void;
   /** Hands the links and files to the queue; the form is free again right away. */
   onSubmit: (urls: string[], files: File[]) => void;
+  className?: string;
 };
 
-export function Composer({ links, onLinksChange: setLinks, onSubmit }: ComposerProps) {
+export function Composer({ links, onLinksChange: setLinks, onSubmit, className }: ComposerProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -54,10 +55,7 @@ export function Composer({ links, onLinksChange: setLinks, onSubmit }: ComposerP
 
   return (
     <form
-      className={cn(
-        "relative rounded border border-input bg-background has-[textarea:focus-visible]:outline has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ring",
-        dragging && "border-dashed border-ring bg-muted",
-      )}
+      className={cn("flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2", className)}
       onDragLeave={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
       }}
@@ -68,47 +66,37 @@ export function Composer({ links, onLinksChange: setLinks, onSubmit }: ComposerP
       onDrop={handleDrop}
       onSubmit={handleSubmit}
     >
-      <label className="sr-only" htmlFor="composer-links">
-        YouTube links
-      </label>
-      <textarea
-        className="block max-h-36 min-h-[2.75rem] w-full resize-none bg-transparent px-3 py-2.5 text-base leading-6 placeholder:text-muted-foreground focus-visible:outline-none [field-sizing:content]"
-        id="composer-links"
-        onChange={(event) => setLinks(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) handleSubmit(event);
-        }}
-        placeholder={dragging ? "Drop mp3 or mp4 files, or a link" : "Paste YouTube links, one per line"}
-        rows={1}
-        spellCheck={false}
-        value={links}
-      />
+      <div
+        className={cn(
+          "flex min-h-10 min-w-0 flex-1 basis-[16rem] items-start gap-2.5 rounded bg-muted px-3 text-faint transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring lg:max-w-[40rem]",
+          dragging && "bg-secondary outline-dashed outline-2 outline-signal",
+        )}
+      >
+        <Link2 aria-hidden className="mt-3 shrink-0" size={16} />
+        <label className="sr-only" htmlFor="composer-links">
+          YouTube links
+        </label>
+        <textarea
+          className="block max-h-36 min-h-10 w-full resize-none bg-transparent py-2 text-ui leading-6 text-foreground outline-none [field-sizing:content]"
+          id="composer-links"
+          onChange={(event) => setLinks(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) handleSubmit(event);
+          }}
+          placeholder={dragging ? "Drop mp3 or mp4 files, or a link" : "Paste YouTube links, one per line"}
+          rows={1}
+          spellCheck={false}
+          value={links}
+        />
+      </div>
 
-      {files.length > 0 ? (
-        <ul aria-label="Files to transcribe" className="flex flex-wrap gap-1.5 px-3 pb-2">
-          {files.map((file) => {
-            const Icon = /\.mp4$/i.test(file.name) ? Film : FileAudio2;
-            return (
-              <li className="flex h-10 max-w-full items-center gap-1.5 rounded bg-muted pl-2.5 text-sm sm:h-8" key={fileKey(file)}>
-                <Icon aria-hidden className="text-muted-foreground" size={14} />
-                <span className="truncate">{file.name}</span>
-                <button
-                  aria-label={`Remove ${file.name}`}
-                  className="flex h-10 w-10 items-center justify-center rounded text-muted-foreground hover:text-foreground sm:h-8 sm:w-8"
-                  onClick={() => setFiles((current) => current.filter((f) => fileKey(f) !== fileKey(file)))}
-                  type="button"
-                >
-                  <X size={14} />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-
-      <div className="flex items-center gap-2 border-t px-2 py-2">
-        <Button onClick={() => fileInputRef.current?.click()} size="sm" variant="ghost">
-          <Paperclip aria-hidden size={15} />
+      <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full">
+        <Button
+          onClick={() => fileInputRef.current?.click()}
+          title="Transcribed on this computer with Whisper"
+          variant="ghost"
+        >
+          <Paperclip aria-hidden size={16} />
           Add mp3 or mp4
         </Button>
         <input
@@ -123,13 +111,32 @@ export function Composer({ links, onLinksChange: setLinks, onSubmit }: ComposerP
           tabIndex={-1}
           type="file"
         />
-        <span className="hidden flex-1 text-meta text-muted-foreground md:block">
-          Files are transcribed on this computer with Whisper.
-        </span>
-        <Button className="ml-auto" disabled={disabled} size="sm" type="submit">
-          Get transcript
+        <Button className="max-sm:ml-auto" disabled={disabled} type="submit">
+          Get transcripts
         </Button>
       </div>
+
+      {files.length > 0 ? (
+        <ul aria-label="Files to transcribe" className="flex basis-full flex-wrap gap-1.5">
+          {files.map((file) => {
+            const Icon = /\.mp4$/i.test(file.name) ? FileVideo : FileAudio2;
+            return (
+              <li className="flex h-9 max-w-full items-center gap-2 rounded bg-muted pl-3 text-sm" key={fileKey(file)}>
+                <Icon aria-hidden className="shrink-0 text-muted-foreground" size={15} />
+                <span className="truncate">{file.name}</span>
+                <button
+                  aria-label={`Remove ${file.name}`}
+                  className="flex h-9 w-9 items-center justify-center rounded text-muted-foreground transition-colors duration-150 hover:text-foreground"
+                  onClick={() => setFiles((current) => current.filter((f) => fileKey(f) !== fileKey(file)))}
+                  type="button"
+                >
+                  <X aria-hidden size={14} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
     </form>
   );
 }

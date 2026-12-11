@@ -1,73 +1,62 @@
-@import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
-@import "@fontsource-variable/atkinson-hyperlegible-mono/wght.css";
+@import "./fonts/fonts.css";
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /*
+ * The tape spine. Warm grey ground in three steps (ground, surface, raised), the tape colour for
+ * the speech-rate strip and the upload reel, and one signal colour for what is live: search
+ * matches, the reading head, the selected tab, focus. Dark is the default theme.
  * Colours are OKLCH channels ("L C H") so Tailwind can add alpha.
- * Paper and ink for reading, a dark ink rail for the library, and caption yellow
- * reserved for highlights: search hits, selection, the open transcript.
  */
 :root {
   color-scheme: light;
-  --background: 0.984 0.004 95;
-  --foreground: 0.24 0.022 255;
-  --muted: 0.957 0.006 95;
-  --muted-foreground: 0.47 0.016 255;
-  --border: 0.895 0.008 95;
-  --input: 0.62 0.012 95;
-  --primary: 0.29 0.045 255;
-  --primary-foreground: 0.984 0.004 95;
-  --secondary: 0.93 0.008 95;
-  --secondary-foreground: 0.24 0.022 255;
-  --accent: 0.93 0.008 95;
-  --accent-foreground: 0.24 0.022 255;
-  --caption: 0.89 0.15 95;
-  --caption-foreground: 0.24 0.022 255;
-  --ring: 0.48 0.13 255;
-  --destructive: 0.54 0.19 27;
-  --destructive-foreground: 0.985 0.004 95;
-  --success: 0.5 0.11 155;
-  --rail: 0.255 0.028 255;
-  --rail-foreground: 0.94 0.008 95;
-  --rail-muted: 0.74 0.02 255;
-  --rail-hover: 0.31 0.032 255;
-  --rail-line: 0.34 0.03 255;
-  --card: var(--background);
-  --card-foreground: var(--foreground);
-  --popover: 1 0 0;
+  --background: 0.965 0.01 80;
+  --muted: 0.935 0.014 76;
+  --secondary: 0.895 0.018 74;
+  --foreground: 0.24 0.02 50;
+  --muted-foreground: 0.45 0.025 55;
+  --faint: 0.52 0.025 60;
+  --border: 0.86 0.016 74;
+  --input: 0.62 0.02 60;
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
+  --tape: 0.6 0.035 55;
+  --signal: 0.58 0.19 40;
+  --signal-foreground: 0.985 0.005 80;
+  --hit-alpha: 0.2;
+  --ring: var(--signal);
+  --destructive: 0.5 0.19 22;
+  --destructive-foreground: 0.985 0.005 80;
+  --success: 0.5 0.11 150;
+  --popover: 0.985 0.006 80;
   --popover-foreground: var(--foreground);
-  --radius: 0.375rem;
+  --lift: 0 1px 2px oklch(0.3 0.03 50 / 0.14), 0 3px 10px -4px oklch(0.3 0.03 50 / 0.16);
+  --overlay: oklch(0.24 0.02 50 / 0.36);
+  --radius: 0.5rem;
 }
 
 .dark {
   color-scheme: dark;
-  --background: 0.2 0.016 255;
-  --foreground: 0.93 0.008 95;
-  --muted: 0.235 0.018 255;
-  --muted-foreground: 0.74 0.016 255;
-  --border: 0.31 0.02 255;
-  --input: 0.52 0.02 255;
-  --primary: 0.93 0.008 95;
-  --primary-foreground: 0.2 0.016 255;
-  --secondary: 0.28 0.02 255;
-  --secondary-foreground: 0.93 0.008 95;
-  --accent: 0.28 0.02 255;
-  --accent-foreground: 0.93 0.008 95;
-  --caption: 0.86 0.15 95;
-  --caption-foreground: 0.2 0.016 255;
-  --ring: 0.78 0.11 250;
-  --destructive: 0.66 0.17 27;
-  --destructive-foreground: 0.2 0.016 255;
-  --success: 0.72 0.12 155;
-  --rail: 0.16 0.014 255;
-  --rail-foreground: 0.93 0.008 95;
-  --rail-muted: 0.72 0.016 255;
-  --rail-hover: 0.22 0.018 255;
-  --rail-line: 0.26 0.02 255;
-  --popover: 0.25 0.018 255;
+  --background: 0.195 0.012 60;
+  --muted: 0.23 0.014 60;
+  --secondary: 0.28 0.017 60;
+  --foreground: 0.93 0.014 80;
+  --muted-foreground: 0.76 0.02 70;
+  --faint: 0.66 0.02 70;
+  --border: 0.3 0.016 60;
+  --input: 0.5 0.02 65;
+  --tape: 0.6 0.03 65;
+  --signal: 0.76 0.16 58;
+  --signal-foreground: 0.2 0.012 60;
+  --hit-alpha: 0.24;
+  --destructive: 0.72 0.16 25;
+  --destructive-foreground: 0.2 0.012 60;
+  --success: 0.76 0.13 150;
+  --popover: 0.25 0.014 60;
+  --lift: 0 1px 2px oklch(0 0 0 / 0.4), 0 3px 10px -4px oklch(0 0 0 / 0.5);
+  --overlay: oklch(0.1 0.01 60 / 0.6);
 }
 
 @layer base {
@@ -80,8 +69,7 @@
   }
 
   body {
-    @apply bg-background font-sans text-sm text-foreground antialiased;
-    font-optical-sizing: auto;
+    @apply bg-background font-sans text-ui text-foreground antialiased;
   }
 
   #root {
@@ -99,8 +87,7 @@
   }
 
   ::selection {
-    background: oklch(var(--caption) / 0.65);
-    color: oklch(var(--caption-foreground));
+    background: oklch(var(--signal) / var(--hit-alpha));
   }
 
   :focus-visible {
@@ -108,22 +95,49 @@
     outline-offset: 2px;
   }
 
-  .on-rail :focus-visible {
-    outline-color: oklch(var(--caption));
-  }
-
   * {
     scrollbar-width: thin;
-    scrollbar-color: oklch(var(--foreground) / 0.22) transparent;
+    scrollbar-color: oklch(var(--foreground) / 0.2) transparent;
   }
 
+  input::placeholder,
+  textarea::placeholder {
+    color: oklch(var(--faint));
+  }
+
+  /* A search match: tinted, underlined in the signal colour. */
   mark {
-    @apply rounded-sm bg-caption px-0.5 text-caption-foreground;
+    color: inherit;
+    background: oklch(var(--signal) / var(--hit-alpha));
+    border-radius: 2px;
+    padding: 0 1px;
+    box-shadow: inset 0 -2px 0 oklch(var(--signal));
   }
 
-  /* The match the search arrows are on; an outline, so it still reads without colour. */
+  /* The match the arrows are on: filled, so it reads without relying on hue alone. */
   mark[aria-current="true"] {
-    @apply outline outline-2 outline-offset-1 outline-foreground;
+    background: oklch(var(--signal));
+    color: oklch(var(--signal-foreground));
+    box-shadow: none;
+  }
+}
+
+@layer utilities {
+  /* Martian Mono is for times and counters only. */
+  .num {
+    font-family: theme("fontFamily.mono");
+    font-variant-numeric: tabular-nums;
+    font-stretch: 87.5%;
+    letter-spacing: -0.01em;
+  }
+
+  /* Archivo's width axis: condensed for titles, the wordmark and tab labels. */
+  .condensed {
+    font-stretch: 78%;
+  }
+
+  .semi-condensed {
+    font-stretch: 90%;
   }
 }
 
@@ -131,8 +145,8 @@
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+    animation: none !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

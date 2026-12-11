@@ -44,8 +44,18 @@ describe("QueueList file jobs", () => {
   it("shows how much of the recording Whisper has got through", () => {
     renderList(fileItem({ progress: 0.183, processedSeconds: 83, durationSeconds: 455 }));
 
-    expect(screen.getByText("Transcribing 1:23 of 7:35, 18%")).toBeTruthy();
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("18");
+    const reel = screen.getByRole("progressbar", { name: "Transcribing lecture.mp4" });
+    expect(reel.getAttribute("aria-valuenow")).toBe("18");
+    expect(reel.getAttribute("aria-valuetext")).toBe("1:23 of 7:35");
+    expect(screen.getByText("Transcribing")).toBeTruthy();
+    expect(screen.getByText("/ 7:35").parentElement?.textContent).toBe("1:23 / 7:35");
+  });
+
+  it("shows elapsed time while Whisper has not reported the length yet", () => {
+    renderList(fileItem({ progress: null }));
+
+    expect(screen.getByText(/^Transcribing with Whisper 0:0\d$/)).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
   it("says how many files are ahead in the queue", () => {

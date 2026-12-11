@@ -69,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             >
               {toasts.map((toast) => (
                 <div
-                  className="pointer-events-auto flex max-w-sm items-start gap-2.5 rounded border bg-popover py-2.5 pl-3 pr-2 text-sm text-popover-foreground shadow-md animate-in fade-in-0 slide-in-from-bottom-1"
+                  className="pointer-events-auto flex max-w-sm items-start gap-2.5 rounded bg-popover py-2.5 pl-3.5 pr-2 text-ui text-popover-foreground shadow-lift duration-200 ease-out animate-in fade-in-0 slide-in-from-bottom-2"
                   key={toast.id}
                   role={toast.variant === "error" ? "alert" : "status"}
                 >
@@ -77,7 +77,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   <span className="min-w-0 flex-1">{toast.message}</span>
                   <button
                     aria-label="Dismiss"
-                    className="-my-0.5 rounded p-1 text-muted-foreground hover:text-foreground"
+                    className="-my-1 flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors duration-150 hover:text-foreground"
                     onClick={() => dismiss(toast.id)}
                     type="button"
                   >

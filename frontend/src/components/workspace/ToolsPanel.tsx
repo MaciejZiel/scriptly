@@ -1,6 +1,6 @@
-import { KeyboardEvent, useRef, useState } from "react";
+import { KeyboardEvent, RefObject, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download, Loader2, X } from "lucide-react";
+import { Copy, Download, Languages, Loader2, X } from "lucide-react";
 
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,13 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { TranslationDirection } from "@/hooks/useTranscript";
 import type { ExportKind } from "@/lib/api";
+import { summaryBlocks } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ApiError, TranscriptRecord } from "@/types";
 
 export type ToolsTab = "notes" | "translate" | "summary" | "export";
 
-const TABS: { id: ToolsTab; label: string }[] = [
+export const TOOLS_TABS: { id: ToolsTab; label: string }[] = [
   { id: "notes", label: "Notes" },
   { id: "translate", label: "Translate" },
   { id: "summary", label: "Summary" },
@@ -66,28 +67,28 @@ export function ToolsPanel(props: ToolsPanelProps) {
   const tabListRef = useRef<HTMLDivElement>(null);
 
   function handleTabKeys(event: KeyboardEvent<HTMLDivElement>) {
-    const index = TABS.findIndex(({ id }) => id === tab);
-    const last = TABS.length - 1;
+    const index = TOOLS_TABS.findIndex(({ id }) => id === tab);
+    const last = TOOLS_TABS.length - 1;
     const next = { ArrowRight: index === last ? 0 : index + 1, ArrowLeft: index === 0 ? last : index - 1, Home: 0, End: last }[
       event.key
     ];
     if (next === undefined) return;
     event.preventDefault();
-    onTabChange(TABS[next].id);
-    tabListRef.current?.querySelector<HTMLButtonElement>(`#tools-tab-${TABS[next].id}`)?.focus();
+    onTabChange(TOOLS_TABS[next].id);
+    tabListRef.current?.querySelector<HTMLButtonElement>(`#tools-tab-${TOOLS_TABS[next].id}`)?.focus();
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center border-b pl-2 pr-1">
-        <div aria-label="Tools" className="flex flex-1" onKeyDown={handleTabKeys} ref={tabListRef} role="tablist">
-          {TABS.map(({ id, label }) => (
+    <div className="flex h-full min-h-0 flex-1 flex-col bg-muted">
+      <div className="flex shrink-0 items-center pl-3.5 pr-2 pt-3.5">
+        <div aria-label="Tools" className="relative flex flex-1 gap-0.5" onKeyDown={handleTabKeys} ref={tabListRef} role="tablist">
+          {TOOLS_TABS.map(({ id, label }) => (
             <button
               aria-controls={`tools-${id}`}
               aria-selected={tab === id}
               className={cn(
-                "relative h-11 px-2.5 text-sm text-muted-foreground hover:text-foreground",
-                tab === id && "font-medium text-foreground after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:bg-foreground",
+                "semi-condensed h-10 px-2.5 text-ui text-muted-foreground transition-colors duration-150 hover:text-foreground",
+                tab === id && "font-bold text-foreground",
               )}
               id={`tools-tab-${id}`}
               key={id}
@@ -99,17 +100,18 @@ export function ToolsPanel(props: ToolsPanelProps) {
               {label}
             </button>
           ))}
+          <TabIndicator listRef={tabListRef} tab={tab} />
         </div>
         {onClose ? (
           <Button aria-label="Close tools" onClick={onClose} size="icon" variant="ghost">
-            <X size={18} />
+            <X aria-hidden size={18} />
           </Button>
         ) : null}
       </div>
 
       <div
         aria-labelledby={`tools-tab-${tab}`}
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-6 pt-5"
         id={`tools-${tab}`}
         role="tabpanel"
       >
@@ -120,6 +122,36 @@ export function ToolsPanel(props: ToolsPanelProps) {
         {tab === "export" ? <ExportTab {...props} /> : null}
       </div>
     </div>
+  );
+}
+
+/** A signal line under the selected tab that slides to the next one. It appears in place first, so
+ * opening the panel does not animate; only switching tabs does. */
+function TabIndicator({ listRef, tab }: { listRef: RefObject<HTMLDivElement>; tab: ToolsTab }) {
+  const [box, setBox] = useState<{ left: number; width: number } | null>(null);
+  const placedRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const button = listRef.current?.querySelector<HTMLElement>(`#tools-tab-${tab}`);
+      if (button) setBox({ left: button.offsetLeft, width: button.offsetWidth });
+    };
+    measure();
+    // Bold text widens the tab once the font has loaded.
+    void document.fonts?.ready.then(measure);
+  }, [listRef, tab]);
+
+  useLayoutEffect(() => {
+    if (box) requestAnimationFrame(() => (placedRef.current = true));
+  }, [box]);
+
+  if (!box) return null;
+  return (
+    <span
+      aria-hidden
+      className={cn("absolute bottom-0 left-0 h-0.5 w-px origin-left bg-signal", placedRef.current && "transition-transform duration-200 ease-out")}
+      style={{ transform: `translateX(${box.left}px) scaleX(${box.width})` }}
+    />
   );
 }
 
@@ -144,13 +176,13 @@ function NotesTab({ transcript, onSave }: ToolsPanelProps) {
     <>
       <div className="space-y-1.5">
         <div className="flex items-baseline justify-between">
-          <label className="text-sm font-medium" htmlFor="transcript-label">
+          <label className="text-sm font-semibold" htmlFor="transcript-label">
             Label
           </label>
           <SaveStatus state={labelState} />
         </div>
         <input
-          className="h-10 w-full sm:h-9 rounded border border-input bg-background px-3 text-sm placeholder:text-muted-foreground"
+          className="h-10 w-full rounded bg-background px-3 text-ui"
           id="transcript-label"
           onBlur={() => void save("label", label.trim(), setLabelState)}
           onChange={(event) => setLabel(event.target.value)}
@@ -163,15 +195,15 @@ function NotesTab({ transcript, onSave }: ToolsPanelProps) {
         <p className="text-meta text-muted-foreground">Library search also matches labels.</p>
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 pt-2">
         <div className="flex items-baseline justify-between">
-          <label className="text-sm font-medium" htmlFor="transcript-notes">
+          <label className="text-sm font-semibold" htmlFor="transcript-notes">
             Notes
           </label>
           <SaveStatus state={notesState} />
         </div>
         <Textarea
-          className="min-h-[16rem] resize-y leading-relaxed"
+          className="min-h-[16rem] resize-y bg-background text-ui leading-relaxed"
           id="transcript-notes"
           onBlur={() => void save("notes", notes, setNotesState)}
           onChange={(event) => setNotes(event.target.value)}
@@ -193,18 +225,21 @@ function TranslateTab({ transcript, translatedText, translating, onTranslate, on
 
   return (
     <>
-      <p className="text-sm text-muted-foreground">
-        Machine translation through Google Translate. The result is not saved: it is gone when you open another
-        transcript.
-      </p>
+      <div>
+        <h2 className="text-ui font-bold">{direction === "en_to_pl" ? "Read it in Polish" : "Read it in English"}</h2>
+        <p className="mt-1 text-meta text-muted-foreground">
+          Google Translate. The result is not saved: it is gone when you open another transcript.
+        </p>
+      </div>
       <Button disabled={translating} onClick={() => onTranslate(direction)} variant="outline">
-        {translating ? <Loader2 aria-hidden className="animate-spin" size={15} /> : null}
+        {translating ? <Loader2 aria-hidden className="animate-spin" size={16} /> : <Languages aria-hidden size={16} />}
         {translating ? "Translating…" : direction === "en_to_pl" ? "Translate to Polish" : "Translate to English"}
       </Button>
       {translatedText ? (
         <div className="space-y-2">
-          <div className="whitespace-pre-wrap rounded bg-muted p-3 text-base leading-relaxed">{translatedText}</div>
+          <div className="whitespace-pre-wrap rounded bg-background p-4 text-ui leading-relaxed">{translatedText}</div>
           <Button onClick={() => onCopyText(translatedText)} size="sm" variant="ghost">
+            <Copy aria-hidden size={16} />
             Copy translation
           </Button>
         </div>
@@ -213,7 +248,7 @@ function TranslateTab({ transcript, translatedText, translating, onTranslate, on
   );
 }
 
-function SummaryTab({ transcript, summary, summarizing, hasGeminiKey, onSummarize }: ToolsPanelProps) {
+function SummaryTab({ transcript, summary, summarizing, hasGeminiKey, onSummarize, onCopyText }: ToolsPanelProps) {
   const lang = transcript.language.toLowerCase();
   const supported = lang.startsWith("en") || lang.startsWith("pl");
 
@@ -221,7 +256,7 @@ function SummaryTab({ transcript, summary, summarizing, hasGeminiKey, onSummariz
     return (
       <p className="text-sm text-muted-foreground">
         Summaries are written by Google Gemini with your own API key.{" "}
-        <Link className="text-foreground underline underline-offset-2" to="/settings">
+        <Link className="font-semibold text-foreground underline underline-offset-2" to="/settings">
           Add a key in Settings
         </Link>
         .
@@ -233,19 +268,42 @@ function SummaryTab({ transcript, summary, summarizing, hasGeminiKey, onSummariz
     return <p className="text-sm text-muted-foreground">Summaries work for English and Polish transcripts only.</p>;
   }
 
+  const blocks = summary ? summaryBlocks(summary) : [];
+
   return (
     <>
       {summary ? (
-        <div className="whitespace-pre-wrap text-base leading-relaxed">{summary}</div>
+        <div className="space-y-3 text-ui leading-[1.55]">
+          {blocks.map((block, index) =>
+            block.kind === "point" ? (
+              <p
+                className="relative pl-4 before:absolute before:left-0 before:top-[0.68em] before:h-0.5 before:w-1.5 before:bg-tape"
+                key={index}
+              >
+                {block.text}
+              </p>
+            ) : (
+              <p key={index}>{block.text}</p>
+            ),
+          )}
+        </div>
       ) : (
         <p className="text-sm text-muted-foreground">
           The transcript is sent to Google Gemini and the summary is saved with it, in the transcript's language.
         </p>
       )}
-      <Button disabled={summarizing} onClick={onSummarize} variant={summary ? "ghost" : "outline"}>
-        {summarizing ? <Loader2 aria-hidden className="animate-spin" size={15} /> : null}
-        {summarizing ? "Summarizing…" : summary ? "Summarize again" : "Summarize"}
-      </Button>
+      <div className="flex gap-2 pt-1">
+        <Button disabled={summarizing} onClick={onSummarize} variant="outline">
+          {summarizing ? <Loader2 aria-hidden className="animate-spin" size={16} /> : null}
+          {summarizing ? "Summarizing…" : summary ? "Summarize again" : "Summarize"}
+        </Button>
+        {summary && !summarizing ? (
+          <Button onClick={() => onCopyText(summary)} variant="ghost">
+            <Copy aria-hidden size={16} />
+            Copy
+          </Button>
+        ) : null}
+      </div>
     </>
   );
 }
@@ -253,21 +311,21 @@ function SummaryTab({ transcript, summary, summarizing, hasGeminiKey, onSummariz
 function ExportTab({ includeTimestamps, onIncludeTimestampsChange, exporting, onExport }: ToolsPanelProps) {
   return (
     <>
-      <label className="flex items-center justify-between gap-3 text-sm" htmlFor="export-timestamps">
+      <label className="flex items-center justify-between gap-3 text-sm font-semibold" htmlFor="export-timestamps">
         Include timecodes
         <Switch checked={includeTimestamps} id="export-timestamps" onCheckedChange={onIncludeTimestampsChange} />
       </label>
-      <ul className="divide-y rounded border">
+      <ul className="-mx-3 space-y-0.5">
         {EXPORTS.map(({ kind, label, hint }) => (
           <li key={kind}>
             <button
-              className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted disabled:opacity-50"
+              className="flex w-full items-center gap-3 rounded px-3 py-2.5 text-left transition-colors duration-150 hover:bg-secondary disabled:opacity-50"
               disabled={exporting !== null}
               onClick={() => onExport(kind)}
               type="button"
             >
               <span className="flex-1">
-                <span className="block text-sm font-medium">{label}</span>
+                <span className="block text-ui font-semibold">{label}</span>
                 <span className="block text-meta text-muted-foreground">{hint}</span>
               </span>
               {exporting === kind ? (
