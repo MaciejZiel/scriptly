@@ -79,3 +79,13 @@ class TranscriptTooLongError(ScriptlyError):
 class ConflictError(ScriptlyError):
     status_code = 409
     error_type = "ConflictError"
+
+
+class FileTooLargeError(ScriptlyError):
+    status_code = 413
+    error_type = "FileTooLargeError"
+
+
+class QueueFullError(ScriptlyError):
+    status_code = 429
+    error_type = "QueueFullError"

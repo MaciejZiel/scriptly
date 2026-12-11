@@ -1,21 +1,24 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 import shutil
 import subprocess
 import tempfile
 import threading
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import BinaryIO
 from uuid import uuid4
 
 from fastapi import UploadFile
 
 from bootstrap import resolve_media_storage_path
 from config import get_settings
-from exceptions import NetworkError, TranscriptionError, UnsupportedMediaError
+from exceptions import FileTooLargeError, NetworkError, TranscriptionError, UnsupportedMediaError
 from schemas import TranscriptSegment
 
 logger = logging.getLogger(__name__)
@@ -29,8 +32,11 @@ ALLOWED_MEDIA_EXTENSIONS = {
 # Safety cap to avoid filling the disk with pathological uploads. 1 GB is generous.
 MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 # Cap for one upload request, enforced by the route while the body is received, before Starlette
-# spools it to a temp file. The frontend sends one file per request; the rest is headroom.
-MAX_UPLOAD_REQUEST_BYTES = 2 * MAX_UPLOAD_BYTES
+# spools it to a temp file. A request carries one file; the extra MiB covers the multipart framing.
+MAX_UPLOAD_REQUEST_BYTES = MAX_UPLOAD_BYTES + 2**20
+
+_CHUNK_SIZE = 2**20
+_HEADER_SIZE = 16
 
 
 def _safe_stem(filename: str) -> str:
@@ -75,54 +81,84 @@ def _load_whisper_model():
         raise TranscriptionError(hint, details=str(exc)) from exc
 
 
-def _save_upload_to_disk(source_file: UploadFile) -> tuple[Path, str, str]:
-    original_filename = source_file.filename or "upload"
-    extension = Path(original_filename).suffix.lower()
+def validate_upload(filename: str | None, content_type: str | None) -> tuple[str, str]:
+    """Check the name and the declared MIME type before any byte is stored. Returns (extension, source_type)."""
+    extension = Path(filename or "").suffix.lower()
     source_type = ALLOWED_MEDIA_EXTENSIONS.get(extension)
-    if source_type is None:
-        raise UnsupportedMediaError("Only mp3 and mp4 files are supported.", details=original_filename)
+    if not filename or source_type is None:
+        raise UnsupportedMediaError("Only mp3 and mp4 files are supported.", details=filename or "")
+
+    # Browsers send audio/mpeg or video/mp4, some send nothing or octet-stream. Anything else
+    # (text/html, an executable) means the file is not what its name says.
+    mime = (content_type or "").split(";")[0].strip().lower()
+    if mime and mime != "application/octet-stream" and not mime.startswith(("audio/", "video/")):
+        raise UnsupportedMediaError("Only mp3 and mp4 files are supported.", details=f"{filename}: {mime}")
+    return extension, source_type
+
+
+def _matches_container(header: bytes, extension: str) -> bool:
+    if extension == ".mp4":
+        # ISO base media: a box size, then the "ftyp" box type.
+        return header[4:8] == b"ftyp"
+    # mp3: an ID3v2 tag, or straight into an MPEG audio frame (11 sync bits set).
+    return header.startswith(b"ID3") or (len(header) >= 2 and header[0] == 0xFF and header[1] & 0xE0 == 0xE0)
+
+
+def _wrong_container(extension: str) -> UnsupportedMediaError:
+    kind = "an MP4 video" if extension == ".mp4" else "an MP3 file"
+    return UnsupportedMediaError(f"This is not {kind}. It may be damaged or renamed from another format.")
+
+
+@dataclass(frozen=True)
+class SavedUpload:
+    size: int
+    sha256: str
+    # The shorter SHA-1 digest that record ids for uploads have always been built from.
+    legacy_hash: str
+
+
+def save_upload(source: BinaryIO, destination: Path, extension: str) -> SavedUpload:
+    """Copy an upload to `destination`, checking its size and first bytes and hashing it on the way."""
+    total = 0
+    header = b""
+    sha256 = hashlib.sha256()
+    sha1 = hashlib.sha1()
+    with contextlib.suppress(OSError, ValueError):
+        source.seek(0)
+
+    try:
+        with destination.open("wb") as output:
+            while chunk := source.read(_CHUNK_SIZE):
+                if len(header) < _HEADER_SIZE:
+                    header += chunk[: _HEADER_SIZE - len(header)]
+                    if len(header) >= _HEADER_SIZE and not _matches_container(header, extension):
+                        raise _wrong_container(extension)
+                total += len(chunk)
+                if total > MAX_UPLOAD_BYTES:
+                    raise FileTooLargeError(f"The file is larger than the {MAX_UPLOAD_BYTES // 2**20} MB upload limit.")
+                output.write(chunk)
+                sha256.update(chunk)
+                sha1.update(chunk)
+        if total == 0:
+            raise UnsupportedMediaError("Uploaded file is empty.")
+        if not _matches_container(header, extension):
+            raise _wrong_container(extension)
+    except BaseException:
+        destination.unlink(missing_ok=True)
+        raise
+
+    return SavedUpload(size=total, sha256=sha256.hexdigest(), legacy_hash=sha1.hexdigest()[:32])
+
+
+def _save_upload_to_disk(source_file: UploadFile) -> tuple[Path, str, str, SavedUpload]:
+    original_filename = source_file.filename or "upload"
+    extension, source_type = validate_upload(source_file.filename, source_file.content_type)
 
     target_dir = resolve_media_storage_path()
     target_dir.mkdir(parents=True, exist_ok=True)
-
     stored_path = target_dir / f"{uuid4().hex}{extension}"
-    total_bytes = 0
-    try:
-        source_file.file.seek(0)
-    except Exception:
-        # Some file-like wrappers don't support seek; ignore.
-        pass
-
-    with stored_path.open("wb") as destination:
-        while True:
-            chunk = source_file.file.read(1024 * 1024)
-            if not chunk:
-                break
-            total_bytes += len(chunk)
-            if total_bytes > MAX_UPLOAD_BYTES:
-                stored_path.unlink(missing_ok=True)
-                raise UnsupportedMediaError(
-                    "Uploaded file exceeds the maximum allowed size.",
-                    details=f"{original_filename} > {MAX_UPLOAD_BYTES} bytes",
-                )
-            destination.write(chunk)
-
-    if total_bytes == 0:
-        stored_path.unlink(missing_ok=True)
-        raise UnsupportedMediaError(
-            "Uploaded file is empty.",
-            details=original_filename,
-        )
-
-    return stored_path, original_filename, source_type
-
-
-def _file_hash(path: Path) -> str:
-    digest = hashlib.sha1()
-    with path.open("rb") as source:
-        while chunk := source.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()[:32]
+    saved = save_upload(source_file.file, stored_path, extension)
+    return stored_path, original_filename, source_type, saved
 
 
 def _stable_video_id(content_hash: str, original_filename: str) -> str:
@@ -218,8 +254,8 @@ async def ingest_uploaded_media(source_file: UploadFile) -> dict[str, object]:
     stored_path: Path | None = None
     audio_path: Path | None = None
     try:
-        stored_path, original_filename, source_type = await asyncio.to_thread(_save_upload_to_disk, source_file)
-    except UnsupportedMediaError:
+        stored_path, original_filename, source_type, saved = await asyncio.to_thread(_save_upload_to_disk, source_file)
+    except (UnsupportedMediaError, FileTooLargeError):
         raise
     except OSError as exc:
         raise NetworkError("Failed to save the uploaded media file.", details=str(exc)) from exc
@@ -248,13 +284,11 @@ async def ingest_uploaded_media(source_file: UploadFile) -> dict[str, object]:
         )
         duration = int(duration_float) if duration_float > 0 else None
 
-        content_hash = _file_hash(stored_path)
-
         return {
             "url": f"upload://{stored_path.name}",
             "source_type": source_type,
             "original_filename": original_filename,
-            "video_id": _stable_video_id(content_hash, original_filename),
+            "video_id": _stable_video_id(saved.legacy_hash, original_filename),
             "title": _safe_stem(original_filename),
             "channel": "Local upload",
             "thumbnail_blob": None,
