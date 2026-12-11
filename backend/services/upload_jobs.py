@@ -31,6 +31,7 @@ from services.local_media import (
     JobCancelled,
     Transcription,
     build_upload_payload,
+    engine_needs_wav,
     extract_audio,
     save_upload,
     transcribe_file,
@@ -332,8 +333,9 @@ def _run(job_id: str) -> None:
 
     try:
         cancel_check()
-        _update(job_id, state="processing", stage="extracting" if job.source_type == "video" else "transcribing")
-        with extract_audio(stored_path, job.source_type, cancel_check) as audio_path:
+        extracting = job.source_type == "video" or engine_needs_wav()
+        _update(job_id, state="processing", stage="extracting" if extracting else "transcribing")
+        with extract_audio(stored_path, job.source_type, cancel_check, force_wav=engine_needs_wav()) as audio_path:
             transcription = transcribe_file(audio_path, on_progress=on_progress, cancel_check=cancel_check)
         # Last chance to stop: from here on the transcript is written to the library.
         cancel_check()

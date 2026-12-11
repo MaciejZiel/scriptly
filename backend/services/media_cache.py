@@ -7,6 +7,7 @@ name) then takes a database lookup instead of minutes of Whisper.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -21,8 +22,13 @@ MAX_ENTRIES = 200
 
 def model_key() -> str:
     settings = get_settings()
+    language = settings.whisper_language.strip().lower() or "auto"
+    if settings.engine == "whisper-cpp":
+        return f"whisper-cpp/{Path(settings.whisper_cpp_model).name}/language={language}"
     options = ",".join(f"{name}={value}" for name, value in sorted(WHISPER_OPTIONS.items()))
-    return f"{settings.whisper_model_size}/{settings.whisper_compute_type}/{options}"
+    # Keys from before WHISPER_LANGUAGE existed end without it; "auto" keeps them valid.
+    suffix = "" if language == "auto" else f",language={language}"
+    return f"{settings.whisper_model_size}/{settings.whisper_compute_type}/{options}{suffix}"
 
 
 def get(db: Session, content_sha256: str) -> Transcription | None:

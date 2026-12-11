@@ -62,7 +62,8 @@ def _load_whisper_model():
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise TranscriptionError(
-            "faster-whisper is not installed. Run `pip install -r backend/requirements.txt` to enable local media.",
+            "faster-whisper is not installed. Run `pip install -r backend/requirements.txt`, "
+            "or set SCRIPTLY_ENGINE=whisper-cpp to use the whisper.cpp binary instead.",
             details=str(exc),
         ) from exc
 
@@ -237,11 +238,18 @@ def _ffmpeg_executable() -> str:
         raise TranscriptionError("Failed to locate a bundled ffmpeg binary.", details=str(exc)) from exc
 
 
+def engine_needs_wav() -> bool:
+    """whisper.cpp reads 16 kHz WAV reliably; faster-whisper decodes mp3 itself."""
+    return get_settings().engine == "whisper-cpp"
+
+
 @contextmanager
-def extract_audio(source_path: Path, source_type: str, cancel_check: CancelCheck | None = None) -> Iterator[Path]:
-    """Yield a path Whisper can read: the mp3 itself, or the first audio track of a video as 16 kHz
-    mono WAV in a temporary directory that is removed afterwards."""
-    if source_type == "audio":
+def extract_audio(
+    source_path: Path, source_type: str, cancel_check: CancelCheck | None = None, *, force_wav: bool = False
+) -> Iterator[Path]:
+    """Yield a path Whisper can read: the mp3 itself (unless `force_wav`), or the first audio track
+    as 16 kHz mono WAV in a temporary directory that is removed afterwards."""
+    if source_type == "audio" and not force_wav:
         yield source_path
         return
 
@@ -256,15 +264,21 @@ def extract_audio(source_path: Path, source_type: str, cancel_check: CancelCheck
         if result.returncode != 0:
             stderr = result.stderr or ""
             if any(pattern in stderr.lower() for pattern in ("matches no streams", "does not contain any stream")):
-                raise UnsupportedMediaError("This video has no audio track to transcribe.")
+                raise UnsupportedMediaError("This file has no audio track to transcribe.")
             raise TranscriptionError(
-                "Failed to extract audio from the uploaded video.",
+                "Failed to extract audio from the uploaded file.",
                 details=stderr.strip()[-2000:].replace(str(source_path.parent), "")
                 or "ffmpeg returned a non-zero exit code.",
             )
         yield output_path
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def configured_language() -> str | None:
+    """WHISPER_LANGUAGE as a language code, or None to detect it."""
+    language = get_settings().whisper_language.strip().lower()
+    return None if language in {"", "auto"} else language
 
 
 @dataclass(frozen=True)
@@ -281,12 +295,20 @@ def transcribe_file(
     on_progress: ProgressCallback | None = None,
     cancel_check: CancelCheck | None = None,
 ) -> Transcription:
-    """Run Whisper over the file. Progress is the end of the last segment over the audio length;
-    `cancel_check` runs between segments."""
+    """Run the configured engine over the file. With faster-whisper, progress is the end of the last
+    segment over the audio length and `cancel_check` runs between segments."""
+    if get_settings().engine == "whisper-cpp":
+        from services import whisper_cpp
+
+        return whisper_cpp.transcribe(source_path, on_progress=on_progress, cancel_check=cancel_check)
+
     model = _get_whisper_model()
     normalized_segments: list[dict[str, float | str]] = []
+    options: dict[str, object] = dict(WHISPER_OPTIONS)
+    if (language := configured_language()) is not None:
+        options["language"] = language
     try:
-        segments, info = model.transcribe(str(source_path), **WHISPER_OPTIONS)
+        segments, info = model.transcribe(str(source_path), **options)
         duration = float(getattr(info, "duration", 0.0) or 0.0) or None
         if on_progress is not None:
             on_progress(0.0, duration)
