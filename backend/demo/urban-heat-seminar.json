@@ -1,0 +1,442 @@
+{
+ "title": "Seminar: urban heat islands",
+ "source_type": "audio",
+ "original_filename": "urban-heat-seminar.mp3",
+ "duration": 746,
+ "language": "en",
+ "label": "thesis",
+ "notes": "Albedo figures at 1:32 and 3:58: check them against the lecture 7 slides before quoting.\n\nProject: pick a street with trees on one side only, so both sides can be compared on the same night.",
+ "summary": "* A city stores more heat by day than the land around it and releases it slowly, so the difference peaks around midnight, not in the afternoon.\n* Three causes: dark, low-albedo materials (fresh asphalt about 0.05, light concrete about 0.35), narrow streets with little open sky, and paved ground that no longer evaporates water.\n* White roofs can cut roof surface temperature by 20 °C or more, but street air temperature changes much less.\n* Assignment: map materials, sky view and vegetation for one street and compare with the night readings in two weeks.",
+ "segments": [
+  {
+   "start": 0,
+   "duration": 2.52,
+   "text": "Okay, let's start."
+  },
+  {
+   "start": 2.82,
+   "duration": 28.83,
+   "text": "Last week we measured air temperature along the tram line, and I promised we'd look at why the numbers jumped the way they did between the park and the station square."
+  },
+  {
+   "start": 31.94,
+   "duration": 8.16,
+   "text": "That jump is the urban heat island in miniature."
+  },
+  {
+   "start": 41,
+   "duration": 4.45,
+   "text": "The basic idea is simple."
+  },
+  {
+   "start": 45.75,
+   "duration": 20.62,
+   "text": "A city stores more heat during the day than the countryside around it, and it gives that heat back slowly at night."
+  },
+  {
+   "start": 66.68,
+   "duration": 11.11,
+   "text": "So the biggest difference is usually not at three in the afternoon."
+  },
+  {
+   "start": 78.09,
+   "duration": 13.01,
+   "text": "It's around midnight, when the fields have cooled and the streets are still warm."
+  },
+  {
+   "start": 92,
+   "duration": 3.91,
+   "text": "Three things drive it."
+  },
+  {
+   "start": 96.21,
+   "duration": 6.02,
+   "text": "First, materials: asphalt, concrete, dark roofs."
+  },
+  {
+   "start": 102.53,
+   "duration": 20.77,
+   "text": "They have a low albedo, which means they reflect little of the sunlight that hits them and absorb the rest."
+  },
+  {
+   "start": 123.6,
+   "duration": 8.13,
+   "text": "Fresh asphalt has an albedo of about 0.05."
+  },
+  {
+   "start": 132.03,
+   "duration": 7.07,
+   "text": "A light concrete pavement can be 0.35."
+  },
+  {
+   "start": 140,
+   "duration": 1.72,
+   "text": "Second, geometry."
+  },
+  {
+   "start": 142.02,
+   "duration": 17.86,
+   "text": "In a narrow street with tall buildings, the walls see each other more than they see the sky."
+  },
+  {
+   "start": 160.18,
+   "duration": 6.76,
+   "text": "Engineers call that the sky view factor."
+  },
+  {
+   "start": 167.25,
+   "duration": 16.85,
+   "text": "Heat a wall radiates at night is caught by the wall opposite, so the street cools slowly."
+  },
+  {
+   "start": 185,
+   "duration": 4.38,
+   "text": "And third, the missing water."
+  },
+  {
+   "start": 189.68,
+   "duration": 17.48,
+   "text": "A field or a park evaporates water all day, and evaporation uses energy that would otherwise warm the air."
+  },
+  {
+   "start": 207.46,
+   "duration": 9.99,
+   "text": "Pave that ground and drain it, and you lose the cooling."
+  },
+  {
+   "start": 217.75,
+   "duration": 9.06,
+   "text": "People say a mature tree works like several air conditioners."
+  },
+  {
+   "start": 227.11,
+   "duration": 9.99,
+   "text": "I'd be careful with that number, but the direction is right."
+  },
+  {
+   "start": 238,
+   "duration": 6.21,
+   "text": "So what can a city actually do?"
+  },
+  {
+   "start": 244.51,
+   "duration": 5.28,
+   "text": "The cheapest lever is albedo again."
+  },
+  {
+   "start": 250.08,
+   "duration": 18.29,
+   "text": "Repaint a flat roof white and its surface temperature on a July afternoon can drop by twenty degrees or more."
+  },
+  {
+   "start": 268.67,
+   "duration": 16.43,
+   "text": "The air temperature down in the street changes much less, and that's the part people tend to oversell."
+  },
+  {
+   "start": 286,
+   "duration": 8.76,
+   "text": "Question from the back, about dark roofs against white ones."
+  },
+  {
+   "start": 295.06,
+   "duration": 8.76,
+   "text": "The question was whether a high-albedo roof makes winters colder."
+  },
+  {
+   "start": 304.12,
+   "duration": 9.67,
+   "text": "A little, in theory, because you also reflect the winter sun."
+  },
+  {
+   "start": 314.09,
+   "duration": 16.01,
+   "text": "In practice the sun is so low here in December that the effect on heating bills is small."
+  },
+  {
+   "start": 331,
+   "duration": 30.84,
+   "text": "For your projects I'd like you to pick one street and map three things: the surface materials, how much sky you can see from the middle of the street, and every tree or patch of open soil."
+  },
+  {
+   "start": 362.14,
+   "duration": 8.96,
+   "text": "We'll compare the maps with the night-time readings in two weeks."
+  },
+  {
+   "start": 372,
+   "duration": 6.27,
+   "text": "One practical note on the readings."
+  },
+  {
+   "start": 378.57,
+   "duration": 20.52,
+   "text": "Put the logger at the same height every time, about two metres, and keep it out of direct sun."
+  },
+  {
+   "start": 399.39,
+   "duration": 22.71,
+   "text": "A sensor in the sun measures itself, not the air, and I've seen a whole term of data lost that way."
+  },
+  {
+   "start": 423,
+   "duration": 0.67,
+   "text": "Right."
+  },
+  {
+   "start": 423.97,
+   "duration": 13.21,
+   "text": "Let's look at the map from last week, the one with the tram stops."
+  },
+  {
+   "start": 437.48,
+   "duration": 29.62,
+   "text": "You can see the square in front of the station is the warmest point on the line by almost four degrees, and it's the one place with no trees at all."
+  },
+  {
+   "start": 470,
+   "duration": 1.85,
+   "text": "Notice the gradient along the avenue."
+  },
+  {
+   "start": 472.15,
+   "duration": 9.74,
+   "text": "Every hundred metres of open lawn takes a few tenths of a degree off the night reading, and the effect stops almost exactly where the paving starts again."
+  },
+  {
+   "start": 483.19,
+   "duration": 3.05,
+   "text": "Someone asked by email whether wind changes all this."
+  },
+  {
+   "start": 486.55,
+   "duration": 0.45,
+   "text": "It does."
+  },
+  {
+   "start": 487.29,
+   "duration": 6.41,
+   "text": "On a windy night the city and the fields mix, and the difference can drop to almost nothing."
+  },
+  {
+   "start": 494,
+   "duration": 2.68,
+   "text": "That's why we only compare calm, clear nights."
+  },
+  {
+   "start": 497.98,
+   "duration": 3.18,
+   "text": "Let me put the satellite image next to it."
+  },
+  {
+   "start": 501.46,
+   "duration": 5.89,
+   "text": "This is surface temperature, not air temperature, so don't read the two as the same thing."
+  },
+  {
+   "start": 507.66,
+   "duration": 5.12,
+   "text": "The roofs light up like a stove, but you don't live on the roof."
+  },
+  {
+   "start": 514.08,
+   "duration": 6.18,
+   "text": "The car park behind the market is a good example of how far albedo alone can go."
+  },
+  {
+   "start": 520.55,
+   "duration": 8.84,
+   "text": "They resurfaced half of it in a light grey last spring, and the surface reading on that half is eight degrees lower at noon."
+  },
+  {
+   "start": 536.7,
+   "duration": 0.38,
+   "text": "Now, trees."
+  },
+  {
+   "start": 537.38,
+   "duration": 4.82,
+   "text": "A tree cools in two ways: shade during the day and water it gives off."
+  },
+  {
+   "start": 542.49,
+   "duration": 2.09,
+   "text": "The shade matters more for people walking."
+  },
+  {
+   "start": 544.88,
+   "duration": 4.48,
+   "text": "The water matters more for the air temperature of the whole street at night."
+  },
+  {
+   "start": 550.66,
+   "duration": 2.28,
+   "text": "Watch out for one trap in your maps."
+  },
+  {
+   "start": 553.24,
+   "duration": 7.78,
+   "text": "A tree in a tiny pit surrounded by asphalt is often stressed and gives off much less water than the same tree in a lawn."
+  },
+  {
+   "start": 561.32,
+   "duration": 2.28,
+   "text": "Count it, but mark the soil around it."
+  },
+  {
+   "start": 564.9,
+   "duration": 2.92,
+   "text": "Here's the reading from the courtyard you all walked through."
+  },
+  {
+   "start": 568.13,
+   "duration": 5.83,
+   "text": "Closed on four sides, almost no sky, and it was the slowest place on the route to cool down."
+  },
+  {
+   "start": 574.25,
+   "duration": 1.63,
+   "text": "Geometry, not material, in that case."
+  },
+  {
+   "start": 577.19,
+   "duration": 4.1,
+   "text": "A short word on units, because the reports last year mixed them up."
+  },
+  {
+   "start": 581.58,
+   "duration": 2.41,
+   "text": "Albedo is a fraction between zero and one."
+  },
+  {
+   "start": 584.29,
+   "duration": 4.1,
+   "text": "Some of you wrote it as a percentage and some as a temperature."
+  },
+  {
+   "start": 588.69,
+   "duration": 0.38,
+   "text": "Please don't."
+  },
+  {
+   "start": 596.36,
+   "duration": 2.02,
+   "text": "Green roofs come up every year."
+  },
+  {
+   "start": 598.68,
+   "duration": 4.72,
+   "text": "They help the building below in summer, and they slow the rain down."
+  },
+  {
+   "start": 603.7,
+   "duration": 7.42,
+   "text": "For the street air they do less than a row of trees, because they sit high above where people are."
+  },
+  {
+   "start": 612.42,
+   "duration": 1.82,
+   "text": "Water features are tempting too."
+  },
+  {
+   "start": 614.54,
+   "duration": 8.19,
+   "text": "A fountain cools the few metres around it on a dry afternoon, and that's real comfort for people sitting there."
+  },
+  {
+   "start": 623.03,
+   "duration": 3.52,
+   "text": "It won't move the night reading for the district."
+  },
+  {
+   "start": 627.84,
+   "duration": 5.33,
+   "text": "Let me show the comparison with the other city from the reading list."
+  },
+  {
+   "start": 633.48,
+   "duration": 5.33,
+   "text": "Similar size, similar climate, but much wider streets and more courtyards with gardens."
+  },
+  {
+   "start": 639.11,
+   "duration": 3.17,
+   "text": "Their night difference is about half of ours."
+  },
+  {
+   "start": 643.57,
+   "duration": 4.74,
+   "text": "Some of you will want to model this instead of measuring it."
+  },
+  {
+   "start": 648.61,
+   "duration": 3.48,
+   "text": "That's fine for the final chapter, but measure first."
+  },
+  {
+   "start": 652.38,
+   "duration": 5.57,
+   "text": "A model you can't check against your own street is just a nice picture."
+  },
+  {
+   "start": 665.26,
+   "duration": 2.63,
+   "text": "Back to albedo for one more minute."
+  },
+  {
+   "start": 668.19,
+   "duration": 9.32,
+   "text": "There's a catch with very bright pavements: they reflect sunlight onto the people walking on them and onto the walls next to them."
+  },
+  {
+   "start": 677.81,
+   "duration": 2.63,
+   "text": "It can feel hotter at street level."
+  },
+  {
+   "start": 681.74,
+   "duration": 1.55,
+   "text": "Okay, the logger files."
+  },
+  {
+   "start": 683.59,
+   "duration": 8.5,
+   "text": "Name them with the street and the date, and send the raw file, not a spreadsheet you've tidied up."
+  },
+  {
+   "start": 692.38,
+   "duration": 5.72,
+   "text": "I'd rather see the gaps and the spikes than have them smoothed away."
+  },
+  {
+   "start": 699.4,
+   "duration": 1.97,
+   "text": "A question about rain."
+  },
+  {
+   "start": 701.67,
+   "duration": 9.89,
+   "text": "After a wet day the paving evaporates for a few hours and behaves a bit like a park."
+  },
+  {
+   "start": 711.86,
+   "duration": 8.19,
+   "text": "So if it rained in the afternoon, note it, and we'll treat that night separately."
+  },
+  {
+   "start": 721.35,
+   "duration": 2.5,
+   "text": "Last thing for today."
+  },
+  {
+   "start": 724.16,
+   "duration": 11.61,
+   "text": "The station square is being redesigned next year, and the plans include twelve trees and lighter paving."
+  },
+  {
+   "start": 736.06,
+   "duration": 10.2,
+   "text": "If any of you want to measure it before and after, come and see me."
+  }
+ ]
+}
