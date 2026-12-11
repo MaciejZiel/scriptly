@@ -28,6 +28,8 @@ function fileStatus(job: FileJob, elapsed: number) {
   switch (job.stage) {
     case "uploading":
       return `Uploading ${formatTimecode(elapsed)}`;
+    case "waiting_for_room":
+      return "The queue is full; sending it when a place frees up";
     case "queued":
       if (job.queuePosition === null || job.queuePosition <= 1) return "Waiting, next in line";
       return `Waiting, ${job.queuePosition - 1} ${job.queuePosition === 2 ? "file" : "files"} ahead`;

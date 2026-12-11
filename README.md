@@ -57,7 +57,9 @@ single binary and run as a sidecar of a desktop shell (see
   who can read that file can read the key.
 - **The upload queue lives in memory.** Stopping the backend interrupts running
   and waiting files and deletes their uploads; they have to be uploaded again.
-  More than 10 waiting files (`MAX_PENDING_JOBS`) get a 429.
+  The backend accepts 10 waiting files (`MAX_PENDING_JOBS`) and answers 429
+  after that; the frontend then holds the next file back and sends it again
+  when a place frees up, which means sending its bytes a second time.
 - **Cancel is not instant during Whisper.** It takes effect once Whisper
   finishes the segment it is on (about a second with the `tiny` model in my
   test, longer with bigger models). faster-whisper also decodes the whole audio

@@ -246,6 +246,65 @@ describe("useQueue.enqueueFiles", () => {
     expect(canRetry(result.current.items[0])).toBe(true);
   });
 
+  it("waits for a free place when the backend queue is full, instead of failing the file", async () => {
+    vi.useFakeTimers();
+    try {
+      const queueFull = {
+        isAxiosError: true,
+        response: { status: 429, data: { error_type: "QueueFullError", message: "Full", details: "" } },
+      };
+      mockedCreate.mockRejectedValueOnce(queueFull).mockResolvedValueOnce(job({ job_id: "job-late" }));
+      mockedFollow.mockResolvedValue(job({ job_id: "job-late", state: "done", stage: "done", result: success("a.mp3", 4) }));
+      const { result } = renderHook(() => useQueue());
+
+      let done: Promise<QueueItem[]> = Promise.resolve([]);
+      await act(async () => {
+        done = result.current.enqueueFiles([new File(["a"], "a.mp3")]);
+      });
+      expect(result.current.items[0].job?.stage).toBe("waiting_for_room");
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+        await done;
+      });
+
+      expect(mockedCreate).toHaveBeenCalledTimes(2);
+      expect(result.current.items[0].status).toBe("done");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends a waiting file again as soon as another file of the queue finishes", async () => {
+    const queueFull = {
+      isAxiosError: true,
+      response: { status: 429, data: { error_type: "QueueFullError", message: "Full", details: "" } },
+    };
+    let finishFirst: (status: UploadJobStatus) => void = () => {};
+    mockedCreate
+      .mockResolvedValueOnce(job({ job_id: "job-1" }))
+      .mockRejectedValueOnce(queueFull)
+      .mockResolvedValueOnce(job({ job_id: "job-2" }));
+    mockedFollow
+      .mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)))
+      .mockResolvedValueOnce(job({ job_id: "job-2", state: "done", stage: "done", result: success("b.mp3", 2) }));
+    const { result } = renderHook(() => useQueue());
+
+    let done: Promise<QueueItem[]> = Promise.resolve([]);
+    await act(async () => {
+      done = result.current.enqueueFiles([new File(["a"], "a.mp3"), new File(["b"], "b.mp3")]);
+    });
+    expect(result.current.items[1].job?.stage).toBe("waiting_for_room");
+
+    await act(async () => {
+      finishFirst(job({ job_id: "job-1", state: "done", stage: "done", result: success("a.mp3", 1) }));
+      await done;
+    });
+
+    expect(mockedCreate).toHaveBeenCalledTimes(3);
+    expect(result.current.items.map((item) => item.status)).toEqual(["done", "done"]);
+  });
+
   it("cancelling during the upload aborts the request", async () => {
     mockedCreate.mockImplementation(
       (_file, signal) =>

@@ -9,7 +9,8 @@ type RetryPayload = { kind: "url"; url: string } | { kind: "file"; file: File };
 
 /** Where an uploaded file is: being sent, waiting for Whisper, or being transcribed. */
 export type FileJob = {
-  stage: "uploading" | UploadJobStatus["stage"];
+  /** waiting_for_room: the backend's queue was full; the file is sent again once a place frees up. */
+  stage: "uploading" | "waiting_for_room" | UploadJobStatus["stage"];
   progress: number | null;
   processedSeconds: number;
   durationSeconds: number | null;
@@ -40,6 +41,10 @@ const UPLOADING: FileJob = {
   queuePosition: null,
   cancelRequested: false,
 };
+
+// After a 429 the file is sent again when one of this queue's files finishes, or after this long
+// at the latest (the queue may be full because of another tab).
+const QUEUE_FULL_RETRY_MS = 10_000;
 
 const CANCELLED: ApiError = { error_type: "JobCancelled", message: "Cancelled.", details: "" };
 
@@ -164,6 +169,40 @@ export function useQueue() {
 
   // Uploads still being sent, so Cancel can stop the request itself.
   const uploads = useRef(new Map<string, AbortController>());
+  // Called whenever a file job settles, which frees a place in the backend's queue.
+  const settleListeners = useRef(new Set<() => void>());
+
+  const waitForRoom = useCallback((signal: AbortSignal) => {
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        window.clearTimeout(timer);
+        settleListeners.current.delete(done);
+        signal.removeEventListener("abort", done);
+        resolve();
+      };
+      const timer = window.setTimeout(done, QUEUE_FULL_RETRY_MS);
+      settleListeners.current.add(done);
+      signal.addEventListener("abort", done);
+    });
+  }, []);
+
+  /** Sends the file; while the backend answers 429, waits for a free place and sends it again. */
+  const sendFile = useCallback(
+    async (item: QueueItem, file: File, signal: AbortSignal): Promise<UploadJobStatus> => {
+      for (;;) {
+        try {
+          return await createUploadJob(file, signal);
+        } catch (rawError) {
+          if (signal.aborted || normalizeApiError(rawError).error_type !== "QueueFullError") throw rawError;
+        }
+        patch(item.id, (current) => ({ ...current, job: { ...UPLOADING, stage: "waiting_for_room" } }));
+        await waitForRoom(signal);
+        if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
+        patch(item.id, (current) => ({ ...current, job: UPLOADING }));
+      }
+    },
+    [patch, waitForRoom],
+  );
 
   /** Sends one file and follows its job. `sent` settles once the upload request is over. */
   const startFile = useCallback(
@@ -178,7 +217,7 @@ export function useQueue() {
         try {
           let status: UploadJobStatus;
           try {
-            status = await createUploadJob(file, controller.signal);
+            status = await sendFile(item, file, controller.signal);
           } finally {
             uploads.current.delete(item.id);
             markSent();
@@ -196,12 +235,13 @@ export function useQueue() {
           settled = { ...item, status: "error", error };
         }
         patch(item.id, () => settled);
+        for (const listener of [...settleListeners.current]) listener();
         return settled;
       })();
 
       return { sent, done };
     },
-    [patch],
+    [patch, sendFile],
   );
 
   const enqueueFiles = useCallback(
