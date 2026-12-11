@@ -147,6 +147,15 @@ export function TapeSpine({ rate, scrollRef, bodyRef, starts, hits, currentHit, 
     }
   }, [blocks, lines, rate.total, scrollRef, starts]);
 
+  // The lit timecode belongs to the strip: clear it when the strip goes away.
+  useEffect(
+    () => () => {
+      hereRef.current?.removeAttribute("data-here");
+      hereRef.current = null;
+    },
+    [],
+  );
+
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
@@ -198,7 +207,8 @@ export function TapeSpine({ rate, scrollRef, bodyRef, starts, hits, currentHit, 
   function handlePointerMove(event: PointerEvent<SVGSVGElement>) {
     if (draggingRef.current) seek(timeAt(offsetY(event)));
     // The hover cue is for a mouse or trackpad; on touch the finger is the cue.
-    if (event.pointerType === "mouse") setHoverY(offsetY(event));
+    // Pointer capture keeps reporting moves past the strip while dragging; keep the cue on it.
+    if (event.pointerType === "mouse") setHoverY(Math.min(Math.max(offsetY(event), 0), size.height));
   }
 
   function stopDragging(event: PointerEvent<SVGSVGElement>) {

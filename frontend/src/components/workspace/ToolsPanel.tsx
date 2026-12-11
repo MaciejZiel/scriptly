@@ -134,11 +134,18 @@ function TabIndicator({ listRef, tab }: { listRef: RefObject<HTMLDivElement>; ta
   useLayoutEffect(() => {
     const measure = () => {
       const button = listRef.current?.querySelector<HTMLElement>(`#tools-tab-${tab}`);
-      if (button) setBox({ left: button.offsetLeft, width: button.offsetWidth });
+      // A hidden panel (display: none below xl) measures 0; keep the last box until it shows.
+      if (button && button.offsetWidth > 0) setBox({ left: button.offsetLeft, width: button.offsetWidth });
     };
     measure();
     // Bold text widens the tab once the font has loaded.
     void document.fonts?.ready.then(measure);
+    // The panel appears (or the tabs reflow) when the window is resized.
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [listRef, tab]);
 
   useLayoutEffect(() => {

@@ -97,7 +97,7 @@ export function TranscriptReader({ transcript, loading = false, onCopy, onOpenEx
   }
 
   function toggleFind() {
-    if (findOpen) {
+    if (findOpen || searching) {
       setFindOpen(false);
       setQuery("");
       return;

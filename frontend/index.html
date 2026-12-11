@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="description" content="Scriptly: transcripts of YouTube videos and local recordings, kept on your machine." />
-    <meta name="theme-color" content="#1d1a17" />
+    <meta name="theme-color" content="#191410" />
     <title>Scriptly</title>
     <script>
       // Set the theme class before the first paint so there is no flash. Dark is the default.
@@ -13,6 +13,7 @@
         var stored = localStorage.getItem("scriptly-theme");
         var dark = stored === "light" ? false : stored === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : true;
         if (dark) document.documentElement.classList.add("dark");
+        else document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f7f3ec");
       })();
     </script>
   </head>

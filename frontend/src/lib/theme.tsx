@@ -13,6 +13,8 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const STORAGE_KEY = "scriptly-theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
+// The page background in each theme (--background in index.css), for the browser's own chrome.
+const THEME_COLORS = { dark: "#191410", light: "#f7f3ec" } as const;
 
 /** Dark is the default; "system" is stored like the others so it survives a reload. index.html
  * reads the same key before the first paint. */
@@ -35,6 +37,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[dark ? "dark" : "light"]);
   }, [dark]);
 
   useEffect(() => {
