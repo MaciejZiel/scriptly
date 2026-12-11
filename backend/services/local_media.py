@@ -37,7 +37,8 @@ MAX_UPLOAD_REQUEST_BYTES = MAX_UPLOAD_BYTES + 2**20
 WHISPER_OPTIONS: dict[str, bool | int] = {"vad_filter": True, "beam_size": 5}
 
 _CHUNK_SIZE = 2**20
-_HEADER_SIZE = 16
+# Enough to see past zero padding at the start of an mp3.
+_HEADER_SIZE = 4096
 
 
 def _safe_stem(filename: str) -> str:
@@ -97,12 +98,23 @@ def validate_upload(filename: str | None, content_type: str | None) -> tuple[str
     return extension, source_type
 
 
+# Box types an ISO media file (mp4, mov) can start with; ftyp is usual but not required.
+_MP4_FIRST_BOXES = {b"ftyp", b"free", b"skip", b"wide", b"mdat", b"moov", b"pnot"}
+
+
 def _matches_container(header: bytes, extension: str) -> bool:
+    """A cheap check that the first bytes belong to the claimed format, to refuse HTML pages,
+    archives and executables renamed to .mp3/.mp4. ffmpeg and Whisper decide the rest."""
     if extension == ".mp4":
-        # ISO base media: a box size, then the "ftyp" box type.
-        return header[4:8] == b"ftyp"
-    # mp3: an ID3v2 tag, or straight into an MPEG audio frame (11 sync bits set).
-    return header.startswith(b"ID3") or (len(header) >= 2 and header[0] == 0xFF and header[1] & 0xE0 == 0xE0)
+        return header[4:8] in _MP4_FIRST_BOXES
+    # Encoders sometimes pad an mp3 with zeros before the first frame.
+    body = header.lstrip(b"\x00")
+    if body.startswith((b"ID3", b"APETAGEX")):
+        return True
+    if body.startswith(b"RIFF") and body[8:12] == b"WAVE":  # mp3 inside a WAV wrapper
+        return True
+    # A bare MPEG audio frame: 11 sync bits set.
+    return len(body) >= 2 and body[0] == 0xFF and body[1] & 0xE0 == 0xE0
 
 
 def _wrong_container(extension: str) -> UnsupportedMediaError:

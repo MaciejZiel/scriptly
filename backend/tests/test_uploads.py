@@ -47,7 +47,20 @@ def test_validate_upload_rejects_other_types(filename: str, content_type: str) -
         local_media.validate_upload(filename, content_type)
 
 
-@pytest.mark.parametrize(("extension", "content"), [(".mp3", MP3_ID3), (".mp3", MP3_FRAME), (".mp4", MP4)])
+@pytest.mark.parametrize(
+    ("extension", "content"),
+    [
+        (".mp3", MP3_ID3),
+        (".mp3", MP3_FRAME),
+        (".mp3", b"\x00" * 600 + MP3_FRAME),  # zero padding before the first frame
+        (".mp3", b"APETAGEX" + b"\x00" * 40),  # an APE tag first
+        (".mp3", b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 32),  # mp3 in a RIFF/WAV wrapper
+        (".mp4", MP4),
+        (".mp4", b"\x00\x00\x00\x08free" + MP4),  # a free box before ftyp
+        (".mp4", b"\x00\x00\x10\x00mdat" + b"\x00" * 32),
+        (".mp4", b"\x00\x00\x00\x20moov" + b"\x00" * 32),
+    ],
+)
 def test_save_upload_checks_magic_bytes_and_hashes(tmp_path: Path, extension: str, content: bytes) -> None:
     target = tmp_path / f"upload{extension}"
 
@@ -65,6 +78,9 @@ def test_save_upload_checks_magic_bytes_and_hashes(tmp_path: Path, extension: st
         (".mp4", MP3_ID3),
         (".mp4", b"<html><body>not a video</body></html>"),
         (".mp3", b"\x00\x01"),
+        (".mp3", b"\x00" * 5000),
+        (".mp3", b"PK\x03\x04" + b"\x00" * 40),  # a zip
+        (".mp4", b"MZ\x90\x00" + b"\x00" * 40),  # a Windows executable
     ],
 )
 def test_save_upload_rejects_a_container_that_does_not_match(tmp_path: Path, extension: str, content: bytes) -> None:
