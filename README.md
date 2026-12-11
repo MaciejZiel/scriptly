@@ -6,7 +6,7 @@ links or drop mp3/mp4 files, and you get a timestamped transcript you can read,
 search, label, annotate, translate (English ↔ Polish), summarize and export to
 TXT, PDF or DOCX. Everything is kept in a SQLite file on your machine.
 
-![Scriptly with a transcript open: library on the left, the transcript with timecodes in the margin, notes on the right](docs/screenshot.png)
+![Scriptly with a seminar transcript open: the library on the left; down the edge of the transcript, a strip whose width is the speech rate, with search matches and the part on screen marked; the summary on the right; a file being transcribed at the top](docs/screenshot.png)
 
 The transcripts in the screenshot are made-up demo data.
 
@@ -32,12 +32,19 @@ The transcripts in the screenshot are made-up demo data.
   database lookup instead of another Whisper run.
 - **Translation** goes through Google Translate (`deep-translator`), in chunks
   for long transcripts. It is not saved.
+- **The strip down the edge of the reader** is the whole recording. Its width is
+  the speech rate, words per second in 10-second windows counted from the
+  caption or Whisper segments (not loudness), so pauses show up as a thin
+  thread. It marks the search matches, the part on screen and the time at the
+  reading line; pressing or dragging on it scrolls the transcript there.
+  Transcripts stored without times get no strip.
 - **Summaries** use Google Gemini (`gemini-2.5-flash-lite` by default) with
   your own API key, for English and Polish transcripts. The summary is saved
   with the transcript.
 
 The backend is FastAPI + SQLAlchemy on SQLite. The frontend is React +
-TypeScript + Tailwind, built with Vite. The backend can also be packaged as a
+TypeScript + Tailwind, built with Vite, with Archivo and Martian Mono
+self-hosted (SIL Open Font License, texts in `frontend/src/fonts`). The backend can also be packaged as a
 single binary and run as a sidecar of a desktop shell (see
 [DESKTOP.md](DESKTOP.md)).
 
@@ -121,5 +128,5 @@ while queued, during ffmpeg and between segments, the 429, the cache and
 shutdown), export filenames and PDF fonts, the summarizer and translator
 chunking, and batch concurrency. The frontend tests cover the queue and its
 job following (SSE, polling fallback, cancel), request races in the hooks, API
-timeouts and the transcript helpers. GitHub Actions runs both on every push to `master` and
+timeouts, the transcript helpers and the speech-rate math behind the strip. GitHub Actions runs both on every push to `master` and
 on pull requests.
