@@ -23,7 +23,7 @@
   --primary: var(--foreground);
   --primary-foreground: var(--background);
   --tape: 0.6 0.035 55;
-  --signal: 0.58 0.19 40;
+  --signal: 0.55 0.19 40;
   --signal-foreground: 0.985 0.005 80;
   --hit-alpha: 0.2;
   --ring: var(--signal);
@@ -46,7 +46,7 @@
   --muted-foreground: 0.76 0.02 70;
   --faint: 0.66 0.02 70;
   --border: 0.3 0.016 60;
-  --input: 0.5 0.02 65;
+  --input: 0.55 0.02 65;
   --tape: 0.6 0.03 65;
   --signal: 0.76 0.16 58;
   --signal-foreground: 0.2 0.012 60;
