@@ -42,7 +42,9 @@ def main() -> None:
 
     from main import app
 
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")
+    # Open progress streams would otherwise hold the shell's "quit" until they end; after 5 s
+    # uvicorn closes them and the lifespan stops the transcription workers.
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="info", timeout_graceful_shutdown=5)
 
 
 if __name__ == "__main__":
