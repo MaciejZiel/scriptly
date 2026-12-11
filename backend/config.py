@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     media_storage_dir: str = Field(default=".scriptly/media", alias="MEDIA_STORAGE_DIR")
     whisper_model_size: str = Field(default="small", alias="WHISPER_MODEL_SIZE")
     whisper_compute_type: str = Field(default="int8", alias="WHISPER_COMPUTE_TYPE")
+    # ffmpeg only copies the audio track out of a video; half an hour means it is stuck.
+    ffmpeg_timeout_seconds: float = Field(default=1800.0, alias="FFMPEG_TIMEOUT_SECONDS")
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parent / ".env",

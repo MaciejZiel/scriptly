@@ -8,6 +8,9 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -174,85 +177,187 @@ def _stable_video_id(content_hash: str, original_filename: str) -> str:
     return combined.hexdigest()[:32]
 
 
-def _extract_audio_path(source_path: Path, source_type: str) -> Path:
-    if source_type == "audio":
-        return source_path
+class JobCancelled(Exception):  # noqa: N818 - it is a signal, not an error
+    """Raised by a cancel check to stop the work in progress."""
 
+
+CancelCheck = Callable[[], None]
+ProgressCallback = Callable[[float, "float | None"], None]
+
+# How often a running ffmpeg is checked for cancellation.
+_POLL_SECONDS = 0.25
+
+
+def run_command(
+    command: list[str], *, timeout: float, cancel_check: CancelCheck | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run `command` and capture its output. The process is killed when it runs past `timeout`
+    seconds or when `cancel_check` raises; the exception is then re-raised."""
+    try:
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+        )
+    except FileNotFoundError as exc:
+        raise TranscriptionError("ffmpeg executable was not found.", details=str(exc)) from exc
+
+    deadline = time.monotonic() + timeout
+    with process:
+        while True:
+            try:
+                stdout, stderr = process.communicate(timeout=_POLL_SECONDS)
+                break
+            except subprocess.TimeoutExpired:
+                try:
+                    if cancel_check is not None:
+                        cancel_check()
+                    if time.monotonic() > deadline:
+                        raise TranscriptionError(
+                            f"{Path(command[0]).name} did not finish within {timeout:g} s.",
+                            details=" ".join(command[:1]),
+                        ) from None
+                except BaseException:
+                    process.kill()
+                    process.communicate()
+                    raise
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+def _ffmpeg_executable() -> str:
     try:
         import imageio_ffmpeg
     except ImportError as exc:
         raise TranscriptionError("imageio-ffmpeg is not installed.", details=str(exc)) from exc
-
     try:
-        ffmpeg_executable = imageio_ffmpeg.get_ffmpeg_exe()
+        return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception as exc:
-        raise TranscriptionError(
-            "Failed to locate a bundled ffmpeg binary.",
-            details=str(exc),
-        ) from exc
+        raise TranscriptionError("Failed to locate a bundled ffmpeg binary.", details=str(exc)) from exc
 
+
+@contextmanager
+def extract_audio(source_path: Path, source_type: str, cancel_check: CancelCheck | None = None) -> Iterator[Path]:
+    """Yield a path Whisper can read: the mp3 itself, or the first audio track of a video as 16 kHz
+    mono WAV in a temporary directory that is removed afterwards."""
+    if source_type == "audio":
+        yield source_path
+        return
+
+    ffmpeg = _ffmpeg_executable()
     temp_dir = Path(tempfile.mkdtemp(prefix="scriptly-audio-"))
-    output_path = temp_dir / f"{source_path.stem}.wav"
-
-    command = [
-        ffmpeg_executable,
-        "-y",
-        "-i",
-        str(source_path),
-        "-vn",
-        "-acodec",
-        "pcm_s16le",
-        "-ar",
-        "16000",
-        "-ac",
-        "1",
-        str(output_path),
-    ]
-
+    output_path = temp_dir / "audio.wav"
+    # -nostdin: never wait for keyboard input. -map a:0: fail clearly when there is no audio track.
+    command = [ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(source_path), "-map", "a:0", "-vn"]
+    command += ["-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", str(output_path)]
     try:
-        subprocess.run(command, check=True, capture_output=True)
-    except subprocess.CalledProcessError as exc:
+        result = run_command(command, timeout=get_settings().ffmpeg_timeout_seconds, cancel_check=cancel_check)
+        if result.returncode != 0:
+            stderr = result.stderr or ""
+            if any(pattern in stderr.lower() for pattern in ("matches no streams", "does not contain any stream")):
+                raise UnsupportedMediaError("This video has no audio track to transcribe.")
+            raise TranscriptionError(
+                "Failed to extract audio from the uploaded video.",
+                details=stderr.strip()[-2000:].replace(str(source_path.parent), "")
+                or "ffmpeg returned a non-zero exit code.",
+            )
+        yield output_path
+    finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
-        stderr_text = exc.stderr.decode("utf-8", errors="ignore") if exc.stderr else ""
-        raise TranscriptionError(
-            "Failed to extract audio from the uploaded video.",
-            details=stderr_text[:2000] or "ffmpeg returned a non-zero exit code.",
-        ) from exc
-    except FileNotFoundError as exc:
-        shutil.rmtree(temp_dir, ignore_errors=True)
-        raise TranscriptionError(
-            "ffmpeg executable was not found.",
-            details=str(exc),
-        ) from exc
-
-    return output_path
 
 
-def _transcribe_file_sync(source_path: Path) -> tuple[list[dict[str, float | str]], str]:
+@dataclass(frozen=True)
+class Transcription:
+    segments: list[dict[str, float | str]]
+    language: str
+    # Length of the audio in seconds, as Whisper measured it; None when it could not tell.
+    duration: float | None
+
+
+def transcribe_file(
+    source_path: Path,
+    *,
+    on_progress: ProgressCallback | None = None,
+    cancel_check: CancelCheck | None = None,
+) -> Transcription:
+    """Run Whisper over the file. Progress is the end of the last segment over the audio length;
+    `cancel_check` runs between segments."""
     model = _get_whisper_model()
     normalized_segments: list[dict[str, float | str]] = []
     try:
         segments, info = model.transcribe(str(source_path), vad_filter=True, beam_size=5)
+        duration = float(getattr(info, "duration", 0.0) or 0.0) or None
+        if on_progress is not None:
+            on_progress(0.0, duration)
+        if cancel_check is not None:
+            cancel_check()
         # transcribe() returns a lazy generator; decoding (and its errors) happens here.
         for segment in segments:
-            text = (segment.text or "").strip()
-            if not text:
-                continue
             start = float(segment.start)
             end = float(segment.end)
-            normalized_segments.append(
-                TranscriptSegment(text=text, start=start, duration=max(0.0, end - start)).model_dump()
-            )
+            text = (segment.text or "").strip()
+            if text:
+                normalized_segments.append(
+                    TranscriptSegment(text=text, start=start, duration=max(0.0, end - start)).model_dump()
+                )
+            if on_progress is not None:
+                on_progress(min(end, duration) if duration else end, duration)
+            # Checked before the next segment is decoded, which is where the time goes.
+            if cancel_check is not None:
+                cancel_check()
+    except JobCancelled:
+        raise
     except Exception as exc:
         raise TranscriptionError("Local transcription failed.", details=str(exc)) from exc
 
     language = getattr(info, "language", "unknown") or "unknown"
-    return normalized_segments, language
+    return Transcription(segments=normalized_segments, language=language, duration=duration)
+
+
+def build_upload_payload(
+    *, original_filename: str, source_type: str, stored_name: str, legacy_hash: str, transcription: Transcription
+) -> dict[str, object]:
+    """The record fields for a transcribed upload, in the shape upsert_transcript_record takes."""
+    segments_raw = transcription.segments
+    transcript_text = "\n".join(str(segment["text"]) for segment in segments_raw if segment.get("text")).strip()
+    if not transcript_text:
+        raise TranscriptionError("Transcription returned no speech segments.", details=original_filename)
+
+    duration_float = max(
+        (float(segment.get("start", 0.0)) + float(segment.get("duration", 0.0)) for segment in segments_raw),
+        default=0.0,
+    )
+    return {
+        "url": f"upload://{stored_name}",
+        "source_type": source_type,
+        "original_filename": original_filename,
+        "video_id": _stable_video_id(legacy_hash, original_filename),
+        "title": _safe_stem(original_filename),
+        "channel": "Local upload",
+        "thumbnail_blob": None,
+        "duration": int(duration_float) if duration_float > 0 else None,
+        "language": transcription.language,
+        "transcript_json": segments_raw,
+        "transcript_text": transcript_text,
+        "video_published_at": None,
+    }
+
+
+def _transcribe_stored_upload(stored_path: Path, original_filename: str, source_type: str, saved: SavedUpload):
+    with extract_audio(stored_path, source_type) as audio_path:
+        transcription = transcribe_file(audio_path)
+    return build_upload_payload(
+        original_filename=original_filename,
+        source_type=source_type,
+        stored_name=stored_path.name,
+        legacy_hash=saved.legacy_hash,
+        transcription=transcription,
+    )
 
 
 async def ingest_uploaded_media(source_file: UploadFile) -> dict[str, object]:
-    stored_path: Path | None = None
-    audio_path: Path | None = None
     try:
         stored_path, original_filename, source_type, saved = await asyncio.to_thread(_save_upload_to_disk, source_file)
     except (UnsupportedMediaError, FileTooLargeError):
@@ -261,48 +366,9 @@ async def ingest_uploaded_media(source_file: UploadFile) -> dict[str, object]:
         raise NetworkError("Failed to save the uploaded media file.", details=str(exc)) from exc
 
     try:
-        audio_path = await asyncio.to_thread(_extract_audio_path, stored_path, source_type)
-        segments_raw, language = await asyncio.to_thread(_transcribe_file_sync, audio_path)
-
-        if not segments_raw:
-            raise TranscriptionError(
-                "Transcription returned no speech segments.",
-                details=original_filename,
-            )
-
-        transcript_text = "\n".join(str(segment["text"]) for segment in segments_raw if segment.get("text")).strip()
-
-        if not transcript_text:
-            raise TranscriptionError(
-                "Transcription produced an empty transcript.",
-                details=original_filename,
-            )
-
-        duration_float = max(
-            (float(segment.get("start", 0.0)) + float(segment.get("duration", 0.0)) for segment in segments_raw),
-            default=0.0,
-        )
-        duration = int(duration_float) if duration_float > 0 else None
-
-        return {
-            "url": f"upload://{stored_path.name}",
-            "source_type": source_type,
-            "original_filename": original_filename,
-            "video_id": _stable_video_id(saved.legacy_hash, original_filename),
-            "title": _safe_stem(original_filename),
-            "channel": "Local upload",
-            "thumbnail_blob": None,
-            "duration": duration,
-            "language": language,
-            "transcript_json": segments_raw,
-            "transcript_text": transcript_text,
-            "video_published_at": None,
-        }
+        return await asyncio.to_thread(_transcribe_stored_upload, stored_path, original_filename, source_type, saved)
     finally:
-        if audio_path is not None and audio_path != stored_path:
-            shutil.rmtree(audio_path.parent, ignore_errors=True)
-        if stored_path is not None and stored_path.exists():
-            try:
-                stored_path.unlink(missing_ok=True)
-            except OSError as exc:
-                logger.warning("Failed to remove uploaded file %s: %s", stored_path, exc)
+        try:
+            stored_path.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("Failed to remove uploaded file %s: %s", stored_path, exc)

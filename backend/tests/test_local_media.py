@@ -28,7 +28,7 @@ class FakeWhisper:
                     raise RuntimeError("decoder crashed")
                 yield item
 
-        return generate(), SimpleNamespace(language="pl")
+        return generate(), SimpleNamespace(language="pl", duration=4.25)
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def test_decode_errors_during_iteration_become_transcription_errors(whisper, tmp
     whisper(FakeWhisper([segment("a", 0, 1), segment("b", 1, 2)], fail_after=1))
 
     with pytest.raises(TranscriptionError):
-        local_media._transcribe_file_sync(tmp_path / "audio.mp3")
+        local_media.transcribe_file(tmp_path / "audio.mp3")
 
 
 def test_upload_mp3_is_transcribed_and_saved(client: TestClient, whisper) -> None:
