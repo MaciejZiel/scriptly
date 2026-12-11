@@ -124,7 +124,7 @@ def test_api_errors_map_to_app_errors(monkeypatch: pytest.MonkeyPatch, error: Ex
 
 
 def track(lang: str) -> list[dict[str, str]]:
-    return [{"ext": "json3", "url": f"https://captions.example/{lang}.json3"}]
+    return [{"ext": "json3", "url": f"https://www.youtube.com/api/timedtext?lang={lang}&fmt=json3"}]
 
 
 def test_auto_captions_use_the_original_language_not_a_machine_translation() -> None:
@@ -134,13 +134,13 @@ def test_auto_captions_use_the_original_language_not_a_machine_translation() -> 
 
     picked = transcript.pick_caption_track(info)
 
-    assert picked == ("https://captions.example/pl-orig.json3", "pl")
+    assert picked == ("https://www.youtube.com/api/timedtext?lang=pl-orig&fmt=json3", "pl")
 
 
 def test_manual_subtitles_win_over_auto_captions() -> None:
     info = {"subtitles": {"pl": track("pl")}, "automatic_captions": {"en-orig": track("en-orig")}}
 
-    assert transcript.pick_caption_track(info) == ("https://captions.example/pl.json3", "pl")
+    assert transcript.pick_caption_track(info) == ("https://www.youtube.com/api/timedtext?lang=pl&fmt=json3", "pl")
 
 
 def test_bot_check_is_not_reported_as_a_private_video(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -231,7 +231,7 @@ def test_thumbnail_download_errors_are_not_fatal(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(youtube.requests, "get", broken_get)
 
-    assert youtube.download_thumbnail("https://img.example/thumb.jpg") is None
+    assert youtube.download_thumbnail("https://i.ytimg.com/vi/abc/hqdefault.jpg") is None
 
 
 def test_yt_dlp_captions_are_the_fallback_and_reuse_the_same_info(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import urlparse
 
 import requests
 from yt_dlp import YoutubeDL
@@ -23,7 +24,13 @@ YDL_OPTIONS = {
     # A watch link with &list= would otherwise make yt-dlp extract the whole playlist.
     "noplaylist": True,
     "socket_timeout": 30,
+    # The URL is always a canonical watch link, so no other site's extractor should ever run.
+    "allowed_extractors": ["youtube"],
 }
+
+# yt-dlp reads the thumbnail URL from YouTube's page, so it is checked before it is fetched.
+THUMBNAIL_HOSTS = ("ytimg.com", "ggpht.com", "googleusercontent.com")
+MAX_THUMBNAIL_BYTES = 5 * 2**20
 
 
 def extract_video_info(url: str) -> dict[str, Any]:
@@ -54,14 +61,35 @@ def metadata_from_info(info: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def is_https_url_on(url: str, hosts: tuple[str, ...]) -> bool:
+    """True for an https URL whose host is one of `hosts` or a subdomain of one."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and any(host == allowed or host.endswith(f".{allowed}") for allowed in hosts)
+
+
 def download_thumbnail(url: str | None) -> bytes | None:
     """Best effort: a missing thumbnail should never cost the user their transcript."""
     if not url:
         return None
+    if not is_https_url_on(url, THUMBNAIL_HOSTS):
+        logger.warning("Skipping a thumbnail outside YouTube's image hosts: %s", url)
+        return None
     try:
-        response = requests.get(url, timeout=get_settings().request_timeout_seconds)
-        response.raise_for_status()
+        with requests.get(
+            url, timeout=get_settings().request_timeout_seconds, stream=True, allow_redirects=False
+        ) as response:
+            response.raise_for_status()
+            if response.status_code != 200:
+                logger.warning("Thumbnail answered %s instead of an image: %s", response.status_code, url)
+                return None
+            content = bytearray()
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                content += chunk
+                if len(content) > MAX_THUMBNAIL_BYTES:
+                    logger.warning("Thumbnail larger than %s bytes, skipped: %s", MAX_THUMBNAIL_BYTES, url)
+                    return None
     except Exception as exc:
         logger.warning("Thumbnail download failed (%s): %s", url, exc)
         return None
-    return response.content
+    return bytes(content)

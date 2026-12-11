@@ -10,6 +10,7 @@ import json
 import logging
 import re
 from typing import Any
+from urllib.parse import urlparse
 
 import requests
 import youtube_transcript_api as yta
@@ -137,11 +138,19 @@ def parse_vtt_captions(raw_text: str) -> Segments:
     return normalize_segments(segments)
 
 
+def _is_youtube_url(url: str) -> bool:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and (host == "youtube.com" or host.endswith(".youtube.com"))
+
+
 def _first_usable_track(tracks: list[dict[str, Any]]) -> str | None:
+    # Track URLs come from the video page; only YouTube's own caption endpoint is fetched.
     for preferred_ext in ("json3", "vtt"):
         for track in tracks:
-            if track.get("ext") == preferred_ext and track.get("url"):
-                return str(track["url"])
+            url = str(track.get("url") or "")
+            if track.get("ext") == preferred_ext and _is_youtube_url(url):
+                return url
     return None
 
 
@@ -174,8 +183,10 @@ def fetch_captions_from_info(info: dict[str, Any]) -> tuple[Segments, str]:
 
     track_url, language = picked
     try:
-        response = requests.get(track_url, timeout=get_settings().request_timeout_seconds)
+        response = requests.get(track_url, timeout=get_settings().request_timeout_seconds, allow_redirects=False)
         response.raise_for_status()
+        if response.status_code != 200:
+            raise requests.HTTPError(f"HTTP {response.status_code}")
     except requests.RequestException as exc:
         raise NetworkError("Couldn't download the subtitle track.", details=type(exc).__name__) from exc
 

@@ -5,6 +5,8 @@ import re
 import time
 from collections.abc import Iterable
 
+import deep_translator.google
+import requests
 from deep_translator import GoogleTranslator
 
 from exceptions import NetworkError, TranscriptTooLongError, UnsupportedLanguageError
@@ -25,6 +27,23 @@ MAX_CHUNKS_PER_CALL = 200
 INTER_CHUNK_DELAY_SECONDS = 0.05
 MAX_ATTEMPTS_PER_CHUNK = 3
 RETRY_BACKOFF_BASE_SECONDS = 0.6
+
+
+# deep-translator calls requests.get without a timeout, so a stalled connection would hold the
+# request (and a worker thread) forever. Its module gets a requests stand-in that adds one.
+TRANSLATE_REQUEST_TIMEOUT_SECONDS = 30
+
+
+class _RequestsWithTimeout:
+    def get(self, *args: object, **kwargs: object) -> requests.Response:
+        kwargs.setdefault("timeout", TRANSLATE_REQUEST_TIMEOUT_SECONDS)
+        return requests.get(*args, **kwargs)  # type: ignore[arg-type]
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(requests, name)
+
+
+deep_translator.google.requests = _RequestsWithTimeout()  # type: ignore[assignment]
 
 
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
