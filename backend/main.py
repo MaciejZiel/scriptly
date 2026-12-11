@@ -12,6 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
+import access
+import routers.auth as auth_router
 import routers.export as export_router
 import routers.history as history_router
 import routers.settings as settings_router
@@ -56,10 +58,20 @@ async def lifespan(_: FastAPI):
         upload_jobs.stop()
 
 
-app = FastAPI(title="Scriptly API", version="0.1.0", lifespan=lifespan)
-register_exception_handlers(app)
-
 settings_config = get_settings()
+_public = settings_config.public_mode
+
+# Bodies other than uploads are small JSON; the upload route sets its own, larger limit.
+app = FastAPI(
+    title="Scriptly API",
+    version="0.1.0",
+    lifespan=lifespan,
+    max_body_size=1 * 2**20,
+    docs_url=None if _public else "/docs",
+    redoc_url=None if _public else "/redoc",
+    openapi_url=None if _public else "/openapi.json",
+)
+register_exception_handlers(app)
 
 allowed_origins = [settings_config.frontend_url]
 allowed_origin_regex = r"http://(localhost|127\.0\.0\.1):\d+$"
@@ -91,9 +103,16 @@ async def refuse_cross_site_writes(request: Request, call_next):
     return await call_next(request)
 
 
-# The API only ever runs on this machine. Checking the Host header stops DNS rebinding:
+# Public mode: anonymous visitors may only read (access.PUBLIC_ROUTES). Registered after the
+# cross-site check, so it runs before it and before any request body is read.
+app.middleware("http")(access.require_admin_for_writes)
+
+
+# Locally the API only runs on this machine. Checking the Host header stops DNS rebinding:
 # a web page whose domain resolves to 127.0.0.1 would otherwise count as same-origin.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+# A public deployment adds its own domain through SCRIPTLY_ALLOWED_HOSTS.
+_extra_hosts = [host.strip() for host in settings_config.allowed_hosts.split(",") if host.strip()]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", *_extra_hosts])
 
 app.add_middleware(
     CORSMiddleware,
@@ -110,6 +129,7 @@ app.include_router(translate_router.router)
 app.include_router(summarize_router.router)
 app.include_router(settings_router.router)
 app.include_router(export_router.router)
+app.include_router(auth_router.router)
 
 
 @app.get("/health", response_model=HealthResponse)
