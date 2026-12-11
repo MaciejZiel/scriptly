@@ -100,7 +100,7 @@ the queue limit and the ffmpeg timeout. The frontend reads
 `VITE_API_URL` from `frontend/.env` if the backend is not on port 8000. The
 backend only answers requests addressed to `localhost` or `127.0.0.1` (a guard
 against DNS rebinding) and refuses writes from other sites, so it is not meant
-to be opened from another device. Thumbnail and caption URLs that yt-dlp reads
+to be opened from another device, except as a read-only copy (below). Thumbnail and caption URLs that yt-dlp reads
 from a video page are fetched only from YouTube's own hosts.
 
 Progress streams end every 15 seconds and the browser reconnects, so Ctrl+C
@@ -111,6 +111,24 @@ uvicorn command shortens it. Shutdown then stops the running transcription.
 YouTube fetching suddenly breaks, update it first
 (`pip install -U yt-dlp`); newer versions may also want a JavaScript runtime
 such as Deno for some YouTube pages.
+
+## A public, read-only copy
+
+The same app can run as a public site that visitors can only read: browse,
+search, open and export transcripts. With `SCRIPTLY_PUBLIC=true`, every route
+that changes something (uploads, YouTube links, edits, deletes, translation,
+summaries, settings) answers 403 unless the request carries the owner token
+from `SCRIPTLY_ADMIN_TOKEN`, as a bearer header or the cookie that
+`/api/auth/login` sets. The check runs before a request body is read, and routes
+are denied unless they are on a short allowlist, so a new route cannot be left
+open by accident. The app hides the controls it cannot use. `public_server.py`
+serves the built frontend and the API (under `/api`) from one process, with a
+strict Content Security Policy.
+
+Where faster-whisper cannot be installed (an Android phone in Termux has no
+ctranslate2 wheels), `SCRIPTLY_ENGINE=whisper-cpp` transcribes with the
+`whisper-cli` binary from [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+instead. `deploy/termux/README.md` has the whole setup.
 
 ## Tests
 
