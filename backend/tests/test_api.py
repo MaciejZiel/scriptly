@@ -35,6 +35,18 @@ def test_history_search_matches_title_channel_and_label(client: TestClient, make
     assert titles == {"Other", "Unrelated"}
 
 
+def test_history_search_treats_percent_and_underscore_as_text(client: TestClient, make_transcript) -> None:
+    make_transcript(title="50% off")
+    make_transcript(title="snake_case")
+    make_transcript(title="Plain title")
+
+    def titles(search: str) -> set[str]:
+        return {item["title"] for item in client.get("/history", params={"search": search}).json()}
+
+    assert titles("%") == {"50% off"}
+    assert titles("_") == {"snake_case"}
+
+
 def test_history_detail_points_to_the_thumbnail_endpoint(client: TestClient, make_transcript) -> None:
     with_thumb = make_transcript(thumbnail_blob=b"\xff\xd8jpeg")
     without_thumb = make_transcript()
@@ -80,8 +92,18 @@ def test_thumbnail_endpoint(client: TestClient, make_transcript) -> None:
     with_thumb = make_transcript(thumbnail_blob=b"\xff\xd8jpeg")
     without_thumb = make_transcript()
 
-    assert client.get(f"/history/{with_thumb.id}/thumbnail").content == b"\xff\xd8jpeg"
+    response = client.get(f"/history/{with_thumb.id}/thumbnail")
+    assert response.content == b"\xff\xd8jpeg"
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.headers["x-content-type-options"] == "nosniff"
     assert client.get(f"/history/{without_thumb.id}/thumbnail").status_code == 404
+
+
+def test_webp_thumbnails_are_served_as_webp(client: TestClient, make_transcript) -> None:
+    # yt-dlp often picks YouTube's .webp thumbnail.
+    record = make_transcript(thumbnail_blob=b"RIFF\x10\x00\x00\x00WEBPVP8 ")
+
+    assert client.get(f"/history/{record.id}/thumbnail").headers["content-type"] == "image/webp"
 
 
 def test_settings_mask_the_gemini_key(client: TestClient) -> None:

@@ -59,12 +59,14 @@ def _to_history_detail(record: TranscriptRecord) -> HistoryDetailResponse:
 def get_history(db: DbSession, search: str = "") -> list[HistoryListItem]:
     query = select(TranscriptRecord).order_by(TranscriptRecord.created_at.desc())
     if search.strip():
-        like = f"%{search.strip()}%"
+        # % and _ are LIKE wildcards; a search for "50%" means the text, not "anything after 50".
+        escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{escaped}%"
         query = query.where(
             or_(
-                TranscriptRecord.title.ilike(like),
-                TranscriptRecord.channel.ilike(like),
-                TranscriptRecord.label.ilike(like),
+                TranscriptRecord.title.ilike(like, escape="\\"),
+                TranscriptRecord.channel.ilike(like, escape="\\"),
+                TranscriptRecord.label.ilike(like, escape="\\"),
             )
         )
 
@@ -84,10 +86,18 @@ def get_thumbnail(transcript_id: int, db: DbSession, if_none_match: Annotated[st
 
     # Row ids get reused after a delete, so the browser revalidates instead of caching forever.
     etag = f'"{hashlib.sha1(record.thumbnail_blob).hexdigest()[:16]}"'
-    headers = {"Cache-Control": "no-cache", "ETag": etag}
+    headers = {"Cache-Control": "no-cache", "ETag": etag, "X-Content-Type-Options": "nosniff"}
     if if_none_match == etag:
         return Response(status_code=304, headers=headers)
-    return Response(content=record.thumbnail_blob, media_type="image/jpeg", headers=headers)
+    return Response(content=record.thumbnail_blob, media_type=_image_type(record.thumbnail_blob), headers=headers)
+
+
+def _image_type(blob: bytes) -> str:
+    if blob.startswith(b"RIFF") and blob[8:12] == b"WEBP":
+        return "image/webp"
+    if blob.startswith(b"\x89PNG"):
+        return "image/png"
+    return "image/jpeg"
 
 
 @router.patch("/{transcript_id}")
