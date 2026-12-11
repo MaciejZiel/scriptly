@@ -148,3 +148,7 @@ chunking, and batch concurrency. The frontend tests cover the queue and its
 job following (SSE, polling fallback, cancel), request races in the hooks, API
 timeouts, the transcript helpers and the speech-rate math behind the strip. GitHub Actions runs both on every push to `master` and
 on pull requests.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The fonts keep their own licenses: DejaVu in `backend/assets/fonts`, Archivo and Martian Mono (SIL OFL) in `frontend/src/fonts`.
