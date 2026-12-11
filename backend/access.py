@@ -108,9 +108,18 @@ def login_blocked(ip: str) -> bool:
         return len(attempts) >= _LOGIN_MAX_FAILURES
 
 
+_MAX_TRACKED_ADDRESSES = 10_000
+
+
 def record_login_failure(ip: str) -> None:
+    now = time.monotonic()
     with _failures_lock:
-        _failures.setdefault(ip, collections.deque(maxlen=_LOGIN_MAX_FAILURES)).append(time.monotonic())
+        if ip not in _failures and len(_failures) >= _MAX_TRACKED_ADDRESSES:
+            # Many addresses guessing at once: forget the ones whose window has passed, so the
+            # table cannot grow without bound.
+            for stale in [key for key, attempts in _failures.items() if now - attempts[-1] > _LOGIN_WINDOW_SECONDS]:
+                del _failures[stale]
+        _failures.setdefault(ip, collections.deque(maxlen=_LOGIN_MAX_FAILURES)).append(now)
 
 
 def reset_login_failures() -> None:
