@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, LargeBinary, String, Text, func
+from sqlalchemy import DateTime, Float, Integer, LargeBinary, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
@@ -45,3 +45,17 @@ class SettingRecord(Base):
 
     key: Mapped[str] = mapped_column(String(128), primary_key=True)
     value: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
+class MediaCacheRecord(Base):
+    """Whisper output for an uploaded file, so the same recording is not transcribed twice."""
+
+    __tablename__ = "media_cache"
+
+    content_sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    # Model size, compute type and decoding options: another model gives another transcript.
+    model_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    language: Mapped[str] = mapped_column(String(16), nullable=False)
+    duration: Mapped[float | None] = mapped_column(Float, nullable=True)
+    transcript_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False, server_default=func.now())

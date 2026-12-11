@@ -38,6 +38,9 @@ MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 # spools it to a temp file. A request carries one file; the extra MiB covers the multipart framing.
 MAX_UPLOAD_REQUEST_BYTES = MAX_UPLOAD_BYTES + 2**20
 
+# Decoding options for every upload. They are part of the transcript cache key.
+WHISPER_OPTIONS: dict[str, bool | int] = {"vad_filter": True, "beam_size": 5}
+
 _CHUNK_SIZE = 2**20
 _HEADER_SIZE = 16
 
@@ -287,7 +290,7 @@ def transcribe_file(
     model = _get_whisper_model()
     normalized_segments: list[dict[str, float | str]] = []
     try:
-        segments, info = model.transcribe(str(source_path), vad_filter=True, beam_size=5)
+        segments, info = model.transcribe(str(source_path), **WHISPER_OPTIONS)
         duration = float(getattr(info, "duration", 0.0) or 0.0) or None
         if on_progress is not None:
             on_progress(0.0, duration)
