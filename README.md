@@ -18,7 +18,18 @@ The transcripts in the screenshot are made-up demo data.
   fails, it falls back to the subtitle tracks that `yt-dlp` sees. No audio is
   downloaded, so a link usually takes a few seconds.
 - **Files.** mp3 and mp4 uploads are transcribed on your computer with
-  `faster-whisper` (the `small` model, int8, on CPU by default).
+  `faster-whisper` (the `small` model, int8, on CPU by default). Each file is
+  sent on its own and the backend answers with a job id as soon as it has
+  stored and checked it (extension, MIME type and the first bytes of the
+  container, up to 1 GB). One worker runs ffmpeg and Whisper; the queue row
+  shows which file is waiting, how many seconds of audio are done out of how
+  many, and has a Cancel button. Progress comes over Server-Sent Events, with
+  polling once a second if the stream is unavailable. Cancel works while a file
+  waits, while ffmpeg runs (the process is killed) and between Whisper
+  segments.
+- **Uploading the same file again** reuses the earlier transcript: results are
+  cached by the file's SHA-256 and the Whisper settings, so a re-upload takes a
+  database lookup instead of another Whisper run.
 - **Translation** goes through Google Translate (`deep-translator`), in chunks
   for long transcripts. It is not saved.
 - **Summaries** use Google Gemini (`gemini-2.5-flash-lite` by default) with
@@ -44,6 +55,13 @@ single binary and run as a sidecar of a desktop shell (see
 - **Two languages for translation and summaries:** English and Polish.
 - **The Gemini key is stored in plain text** in the local SQLite file. Anyone
   who can read that file can read the key.
+- **The upload queue lives in memory.** Stopping the backend interrupts running
+  and waiting files and deletes their uploads; they have to be uploaded again.
+  More than 10 waiting files (`MAX_PENDING_JOBS`) get a 429.
+- **Cancel is not instant during Whisper.** It takes effect once Whisper
+  finishes the segment it is on (about a second with the `tiny` model in my
+  test, longer with bigger models). faster-whisper also decodes the whole audio
+  file before the first segment, and a cancel waits for that.
 - **One user, one machine.** No accounts, no sync.
 
 ## Running it
@@ -67,10 +85,18 @@ npm run dev
 On Windows, `start.bat` does both (and `stop.bat` stops them).
 
 Settings live in `backend/.env` (copy `backend/.env.example`): the database
-path, the Whisper model size, the Gemini model. The frontend reads
+path, the Whisper model size, the Gemini model, the number of transcription
+workers (`TRANSCRIBE_WORKERS`, 1 by default because Whisper uses every core),
+the queue limit and the ffmpeg timeout. The frontend reads
 `VITE_API_URL` from `frontend/.env` if the backend is not on port 8000. The
 backend only answers requests addressed to `localhost` or `127.0.0.1` (a guard
-against DNS rebinding), so it is not meant to be opened from another device.
+against DNS rebinding) and refuses writes from other sites, so it is not meant
+to be opened from another device. Thumbnail and caption URLs that yt-dlp reads
+from a video page are fetched only from YouTube's own hosts.
+
+Progress streams end every 15 seconds and the browser reconnects, so Ctrl+C
+waits at most that long for them; `--timeout-graceful-shutdown 3` on the
+uvicorn command shortens it. Shutdown then stops the running transcription.
 
 `yt-dlp` changes often and is not pinned to an old release on purpose. If
 YouTube fetching suddenly breaks, update it first
@@ -85,9 +111,13 @@ cd frontend && npm test && npm run build
 ```
 
 The backend tests run against a throwaway SQLite database and block real
-network access, so YouTube, Google Translate and Gemini are always mocked. They
-cover the API, the YouTube fetching and fallback logic, export filenames and
-PDF fonts, the summarizer and translator chunking, and batch concurrency. The
-frontend tests cover the queue, request races in the hooks, API timeouts and
-the transcript helpers. GitHub Actions runs both on every push to `master` and
+network access, so YouTube, Google Translate and Gemini are always mocked, and
+Whisper is replaced by a fake that yields scripted segments. They cover the
+API, the YouTube fetching and fallback logic, which URLs the backend will fetch,
+upload validation and the size limit, the upload jobs (progress, SSE, cancel
+while queued, during ffmpeg and between segments, the 429, the cache and
+shutdown), export filenames and PDF fonts, the summarizer and translator
+chunking, and batch concurrency. The frontend tests cover the queue and its
+job following (SSE, polling fallback, cancel), request races in the hooks, API
+timeouts and the transcript helpers. GitHub Actions runs both on every push to `master` and
 on pull requests.
